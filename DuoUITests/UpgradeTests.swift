@@ -22,7 +22,10 @@ final class UpgradeTests: DuoUITestCase {
 
         labeled("Переход на закате у моря").tap()
         waitFor(el("trend-open-original-large"), "trend detail")
-        XCTAssertTrue(labeled("Снять в Амальфи на второй день").exists, "private note lost")
+        shot("61-upgrade-trend-detail", app: app)
+        // The note is the value of an editable text field, not a label.
+        let note = waitFor(el("trend-note"), "note field")
+        XCTAssertEqual(note.value as? String, "Снять в Амальфи на второй день", "private note lost")
         XCTAssertTrue(labeled("Обязательно снять").exists, "second collection of the trend lost")
         goBack()
 
@@ -31,7 +34,7 @@ final class UpgradeTests: DuoUITestCase {
         waitFor(labeled("Кольцо с лунным камнем"), "wish saved by the previous version")
         XCTAssertTrue(labeled("129 €").exists, "price lost")
         XCTAssertTrue(labeled("Шарф из кашемира").exists)
-        shot("61-upgrade-wishlist", app: app)
+        shot("62-upgrade-wishlist", app: app)
 
         // Ideas, including the finished one.
         tab("Идеи")
@@ -44,7 +47,7 @@ final class UpgradeTests: DuoUITestCase {
         waitFor(el("backup-export"), "settings")
         app.swipeUp()
         waitFor(el("store-snapshot"), "automatic database copy made before the update")
-        shot("62-upgrade-settings", app: app)
+        shot("63-upgrade-settings", app: app)
     }
 }
 
