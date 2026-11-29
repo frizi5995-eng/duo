@@ -324,9 +324,12 @@ final class ThemeTests: DuoUITestCase {
         // Manual theme for «Италия 2026» through the chip's menu.
         app.buttons["Италия 2026"].press(forDuration: 1.2)
         waitFor(app.buttons["Тема"], "theme menu item").tap()
-        waitFor(el("theme-autumn"), "theme picker")
+        waitFor(el("theme-neutral"), "theme picker")
+        sleep(1)
         shot("52-theme-picker-\(suffix)", app: app)
-        el("theme-autumn").tap()
+        // The picker opens at half height; the last themes are below.
+        el("theme-neutral").swipeUp()
+        waitFor(el("theme-autumn"), "autumn theme in the picker").tap()
         app.buttons["Италия 2026"].tap()
         waitFor(app.staticTexts["Паста по рецепту из Рима"], "italy collection")
         sleep(1)

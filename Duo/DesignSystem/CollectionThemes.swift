@@ -10,7 +10,8 @@ struct ThemeStyle {
     let theme: CollectionTheme
     /// Tint at the top of the page (light, dark).
     let tint: (UInt32, UInt32)
-    /// Accent for selected chips and prominent buttons (light, dark). White text must stay readable on it.
+    /// Accent for selected chips and prominent buttons (light, dark). White text sits on it, so both variants keep
+    /// a contrast of at least 4:1 against white.
     let accent: (UInt32, UInt32)
     /// SF Symbols placed faintly in the top corner.
     let motif: [String]
@@ -18,13 +19,13 @@ struct ThemeStyle {
     static func of(_ theme: CollectionTheme) -> ThemeStyle? {
         switch theme {
         case .auto, .neutral: return nil
-        case .winter: return ThemeStyle(theme: theme, tint: (0xE3EDF6, 0x1A2633), accent: (0x4F7FA8, 0x8DB7DC), motif: ["snowflake", "snowflake", "snowflake"])
-        case .christmas: return ThemeStyle(theme: theme, tint: (0xF2ECE2, 0x22281F), accent: (0xA8443C, 0xE08A7F), motif: ["sparkle", "star.fill", "sparkle"])
-        case .romance: return ThemeStyle(theme: theme, tint: (0xF8E9EC, 0x2B1E23), accent: (0xB9637A, 0xE5A1B3), motif: ["heart", "sparkle", "heart"])
-        case .summer: return ThemeStyle(theme: theme, tint: (0xFBEEDC, 0x2B2418), accent: (0xC27A2C, 0xEDB26B), motif: ["sun.max", "water.waves", "sun.min"])
-        case .spring: return ThemeStyle(theme: theme, tint: (0xEBF4E6, 0x1C261C), accent: (0x4F8C5A, 0x92CC9C), motif: ["leaf", "camera.macro", "leaf"])
-        case .autumn: return ThemeStyle(theme: theme, tint: (0xF5E6D6, 0x2A1F17), accent: (0xA85A2E, 0xE3A070), motif: ["leaf.fill", "leaf", "leaf.fill"])
-        case .travel: return ThemeStyle(theme: theme, tint: (0xE4F0F1, 0x162427), accent: (0x357F86, 0x7CC3C9), motif: ["airplane", "map", "mappin"])
+        case .winter: return ThemeStyle(theme: theme, tint: (0xE3EDF6, 0x1A2633), accent: (0x4A7AA3, 0x4A7AA3), motif: ["snowflake", "snowflake", "snowflake"])
+        case .christmas: return ThemeStyle(theme: theme, tint: (0xF2ECE2, 0x22281F), accent: (0xA8443C, 0xB8524A), motif: ["sparkle", "star.fill", "sparkle"])
+        case .romance: return ThemeStyle(theme: theme, tint: (0xF8E9EC, 0x2B1E23), accent: (0xAD566E, 0xB65C75), motif: ["heart", "sparkle", "heart"])
+        case .summer: return ThemeStyle(theme: theme, tint: (0xFBEEDC, 0x2B2418), accent: (0xA0611E, 0xAD6A26), motif: ["sun.max", "water.waves", "sun.min"])
+        case .spring: return ThemeStyle(theme: theme, tint: (0xEBF4E6, 0x1C261C), accent: (0x467F51, 0x4C8857), motif: ["leaf", "camera.macro", "leaf"])
+        case .autumn: return ThemeStyle(theme: theme, tint: (0xF5E6D6, 0x2A1F17), accent: (0xA0552C, 0xAC5E34), motif: ["leaf.fill", "leaf", "leaf.fill"])
+        case .travel: return ThemeStyle(theme: theme, tint: (0xE4F0F1, 0x162427), accent: (0x31767C, 0x3A848B), motif: ["airplane", "map", "mappin"])
         }
     }
 

@@ -71,21 +71,7 @@ struct WishlistView: View {
                         .listRowBackground(Color.clear)
                 } else {
                     ForEach(items) { wish in
-                        NavigationLink(value: wish.id) {
-                            WishRow(wish: wish)
-                        }
-                        .listRowBackground(Color.clear)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { model.library.delete(wish) } label: { Label("Удалить", systemImage: "trash") }
-                        }
-                        .swipeActions(edge: .leading) {
-                            if wish.status == .wanted {
-                                Button { set(.bought, for: wish) } label: { Label("Куплено", systemImage: "bag") }.tint(DS.accent)
-                                Button { set(.gifted, for: wish) } label: { Label("Подарено", systemImage: "gift") }.tint(.green)
-                            } else {
-                                Button { set(.wanted, for: wish) } label: { Label("Хочет", systemImage: "heart") }.tint(.gray)
-                            }
-                        }
+                        WishListItem(wish: wish, delete: { model.library.delete(wish) }, setStatus: { set($0, for: wish) })
                     }
                 }
             }
@@ -165,6 +151,32 @@ struct WishlistView: View {
         wish.imageName = name
         model.library.save()
         path = [wish.id]
+    }
+}
+
+/// One list entry with its swipe actions. A separate view keeps the list's type small, so the first render of the
+/// Wishlist stays quick.
+struct WishListItem: View {
+    let wish: WishItem
+    let delete: () -> Void
+    let setStatus: (WishStatus) -> Void
+
+    var body: some View {
+        NavigationLink(value: wish.id) {
+            WishRow(wish: wish)
+        }
+        .listRowBackground(Color.clear)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive, action: delete) { Label("Удалить", systemImage: "trash") }
+        }
+        .swipeActions(edge: .leading) {
+            if wish.status == .wanted {
+                Button { setStatus(.bought) } label: { Label("Куплено", systemImage: "bag") }.tint(DS.accent)
+                Button { setStatus(.gifted) } label: { Label("Подарено", systemImage: "gift") }.tint(.green)
+            } else {
+                Button { setStatus(.wanted) } label: { Label("Хочет", systemImage: "heart") }.tint(.gray)
+            }
+        }
     }
 }
 
