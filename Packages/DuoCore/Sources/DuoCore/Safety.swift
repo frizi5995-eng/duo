@@ -68,13 +68,17 @@ public enum URLSafety {
 /// Recognises pages that are not the content itself: bot challenges, consent and login walls, error shells.
 /// Their titles ("Just a moment…", "Access Denied") must never become an item's name.
 public enum Interstitial {
-    static let titleMarkers = [
+    /// Titles that are never content, whatever else the page carries.
+    static let hardTitleMarkers = [
         "just a moment", "attention required", "access denied", "are you a robot", "robot check", "captcha",
         "pardon our interruption", "security check", "verify you are human", "please wait", "request blocked",
         "403 forbidden", "404 not found", "page not found", "error 404", "sorry, you have been blocked",
-        "before you continue", "consent", "log in", "login • instagram", "sign in", "instagram",
-        "tiktok - make your day", "youtube", "pinterest",
+        "before you continue", "down for maintenance", "under maintenance", "site maintenance", "temporarily unavailable",
+        "service unavailable", "we'll be back", "we’ll be back", "technische wartung",
     ]
+    /// Generic titles that only mean "no content" when the page has no content metadata either.
+    static let softTitleMarkers = ["consent", "log in", "login • instagram", "sign in", "instagram", "tiktok - make your day", "youtube", "pinterest"]
+    static var titleMarkers: [String] { hardTitleMarkers + softTitleMarkers }
     static let bodyMarkers = [
         "cf-browser-verification", "cf-chl-", "challenge-platform", "/cdn-cgi/challenge", "datadome", "px-captcha",
         "perimeterx", "_incapsula_resource", "captcha-delivery.com", "g-recaptcha", "h-captcha",
@@ -89,8 +93,7 @@ public enum Interstitial {
         if bodyMarkers.contains(where: { head.contains($0) }) && !hasContentMetadata { return true }
         guard let t = title?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) else { return !hasContentMetadata && html.count < 4000 }
         if t.isEmpty { return !hasContentMetadata }
-        let hardMarkers = titleMarkers.prefix(17)
-        if hardMarkers.contains(where: { t.contains($0) }) { return true }
+        if hardTitleMarkers.contains(where: { t.contains($0) }) { return true }
         if !hasContentMetadata && titleMarkers.contains(where: { t == $0 || t.hasPrefix($0) }) { return true }
         return false
     }

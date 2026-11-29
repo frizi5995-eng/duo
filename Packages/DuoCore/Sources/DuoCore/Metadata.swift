@@ -68,7 +68,12 @@ public enum MetadataExtractor {
     public static func fromOEmbed(_ data: Data) -> LinkMetadata? {
         guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         var md = LinkMetadata()
-        md.title = clean(obj["title"] as? String)
+        // oEmbed titles of videos are captions: the card gets the short form, the caption stays complete.
+        if let raw = cleanCaption(obj["title"] as? String) {
+            md.fullTitle = raw
+            let short = TextTools.shortCaptionTitle(raw, limit: 90)
+            md.title = short.isEmpty ? clean(raw) : short
+        }
         md.author = clean(obj["author_name"] as? String)
         md.siteName = clean(obj["provider_name"] as? String)
         if let t = obj["thumbnail_url"] as? String, let u = URL(string: t) { md.imageURL = u }
@@ -122,6 +127,13 @@ public enum MetadataExtractor {
         if let found = titleCandidates.first(where: { clean($0.0) != nil }), let t = clean(found.0) {
             md.fullTitle = stripSiteSuffix(t, siteName: siteName, host: page.url.host)
             sources.append(found.1)
+            // A bare <title> often carries breadcrumbs ("Name - Category - Category - Shop -"); the page's <h1> is
+            // the same name without them.
+            if found.1 == "html", let h1 = clean(page.h1)?.replacingOccurrences(of: "\\s*\\([^)]*\\)\\s*$", with: "", options: .regularExpression),
+               h1.count >= 3, let current = md.fullTitle, current.count > h1.count + 3,
+               current.lowercased().hasPrefix(h1.lowercased()) {
+                md.fullTitle = h1
+            }
             // Shops often give a bare model name in JSON-LD ("BILLY") and the descriptive one in Open Graph
             // ("BILLY grāmatplaukts, baltā krāsā"): prefer the longer title when it contains the short one.
             if let og = clean(page.first("og:title")).map({ stripSiteSuffix($0, siteName: siteName, host: page.url.host) }),

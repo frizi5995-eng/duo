@@ -24,15 +24,25 @@ struct SaveLinkIntent: AppIntent {
         let library = AppModel.shared.library
         let classified = LinkClassifier.classify(url)
         let section = AppSection(SectionSuggester.suggest(for: classified))
+        // The link is written to the store first; the confirmation is only shown after that write.
         let result = library.saveLink(url, to: section, fetch: false)
         if result.isDuplicate {
             return .result(dialog: IntentDialog(stringLiteral: String(localized: "Уже сохранено в Duo.")))
         }
-        // Fetch the preview before the system suspends the app again.
-        switch section {
-        case .trends: await library.refreshTrend(id: result.itemID)
-        case .wishlist: await library.refreshWish(id: result.itemID)
-        case .ideas: await library.refreshIdea(id: result.itemID)
+        // The preview is fetched now, but the user is not kept waiting: after a few seconds the confirmation appears
+        // anyway and the fetch goes on while the system lets it, or on the next launch of Duo.
+        let fetch = Task { @MainActor in
+            switch section {
+            case .trends: await library.refreshTrend(id: result.itemID)
+            case .wishlist: await library.refreshWish(id: result.itemID)
+            case .ideas: await library.refreshIdea(id: result.itemID)
+            }
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await fetch.value }
+            group.addTask { try? await Task.sleep(nanoseconds: 4_000_000_000) }
+            await group.next()
+            group.cancelAll()
         }
         let message: String
         switch section {

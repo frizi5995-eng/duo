@@ -180,11 +180,11 @@ public struct MetadataPipeline: Sendable {
             guard let page = await page(link.url, agent: agent, session: session) else { continue }
             guard page.status == 200 else {
                 if page.status == 404 || page.status == 410 { md.isUnavailable = true; break }
-                if [401, 403, 429, 503].contains(page.status) { md.isBlocked = true }
+                if [401, 403, 429, 503].contains(page.status), !md.hasContent { md.isBlocked = true }
                 continue
             }
             let parsed = MetadataExtractor.extract(page.snapshot, platform: .web, language: language)
-            if parsed.isBlocked { md.isBlocked = true; continue }
+            if parsed.isBlocked { if !md.hasContent { md.isBlocked = true }; continue }
             md.isBlocked = false
             md.fillMissing(from: parsed)
             lastSnapshot = page.snapshot

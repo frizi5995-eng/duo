@@ -304,6 +304,58 @@ final class AppearanceTests: DuoUITestCase {
     }
 }
 
+/// Collection themes (1.2): automatic theme from the name, the picker, a manual theme, the wishlist theme and the
+/// themed detail screens — in light and dark mode, for the screenshot review.
+final class ThemeTests: DuoUITestCase {
+
+    private func themes(_ suffix: String) {
+        waitFor(app.staticTexts["Переход на закате у моря"], "seeded trends")
+        app.buttons["Зима"].tap()
+        waitFor(app.staticTexts["Снежный ангел вдвоём"], "winter collection")
+        sleep(1)
+        shot("50-collection-winter-\(suffix)", app: app)
+        app.staticTexts["Снежный ангел вдвоём"].tap()
+        waitFor(el("trend-open-original-large"), "trend detail")
+        sleep(1)
+        shot("51-trend-detail-winter-\(suffix)", app: app)
+        goBack()
+        app.buttons["Зима"].tap()
+
+        // Manual theme for «Италия 2026» through the chip's menu.
+        app.buttons["Италия 2026"].press(forDuration: 1.2)
+        waitFor(app.buttons["Тема"], "theme menu item").tap()
+        waitFor(el("theme-autumn"), "theme picker")
+        shot("52-theme-picker-\(suffix)", app: app)
+        el("theme-autumn").tap()
+        app.buttons["Италия 2026"].tap()
+        waitFor(app.staticTexts["Паста по рецепту из Рима"], "italy collection")
+        sleep(1)
+        shot("53-collection-autumn-\(suffix)", app: app)
+
+        // Wishlist: soft romance theme by default; the detail screen shows what the shop states.
+        tab("Wishlist")
+        waitFor(app.staticTexts["Кольцо с лунным камнем"], "wishlist")
+        shot("54-wishlist-romance-\(suffix)", app: app)
+        app.staticTexts["Кольцо с лунным камнем"].tap()
+        waitFor(el("wish-title"), "wish detail")
+        app.swipeUp()
+        waitFor(el("wish-refresh-price"), "shop details")
+        XCTAssertTrue(labeled("Lumi").exists, "brand is not shown")
+        XCTAssertTrue(el("wish-regular-price").exists, "the price before the discount is not shown")
+        shot("55-wish-detail-shop-\(suffix)", app: app)
+    }
+
+    func testThemesLight() {
+        launch(["-duoOffline", "-duoSeedDemo", "-duoLight"])
+        themes("light")
+    }
+
+    func testThemesDark() {
+        launch(["-duoOffline", "-duoSeedDemo", "-duoDark"])
+        themes("dark")
+    }
+}
+
 /// Real links, real network. Runs only when CI passes DUO_LIVE_NETWORK=1; results are written next to the screenshots.
 final class LiveNetworkTests: DuoUITestCase {
 

@@ -32,7 +32,15 @@ enum DemoSeeder {
             library.context.insert(item)
             item.collections = t.5.compactMap { $0 }
         }
-        if let first = library.trend(key: "demo:1") { first.note = "Снять в Амальфи на второй день" }
+        if let first = library.trend(key: "demo:1") {
+            first.note = "Снять в Амальфи на второй день"
+            // 1.2 details, as the platform would state them.
+            first.summary = "Пара идёт навстречу камере, хлопок — и кадр меняется на закат. #sunset #couple #italy"
+            first.hashtags = ["sunset", "couple", "italy"]
+            first.musicTitle = "Golden Hour — Demo Artist"
+            first.durationSeconds = 21
+            first.placeName = "Amalfi"
+        }
         if many {
             // A long grid for the scrolling test: 400 more cards sharing a handful of covers.
             let covers = trends.compactMap { makeCover($0.7, portrait: true, library: library) }
@@ -60,6 +68,12 @@ enum DemoSeeder {
             item.note = index == 0 ? "Сюрприз на годовщину — не показывать" : ""
             item.metadataFetchedAt = .now
             item.imageName = makeCover(w.6, portrait: false, library: library)
+            if index == 0 {
+                item.fullTitle = "Moonstone Ring, Sterling Silver 925, Rainbow Moonstone"
+                item.brand = "Lumi"; item.storeName = "shop.example.com"; item.sizeText = "16"; item.colorText = "Silver"
+                item.availabilityRaw = Availability.inStock.rawValue
+                item.regularPriceText = "159 €"; item.priceUpdatedAt = .now
+            }
             library.context.insert(item)
         }
 

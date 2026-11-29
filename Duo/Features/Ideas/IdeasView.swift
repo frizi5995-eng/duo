@@ -21,6 +21,7 @@ struct IdeasView: View {
 
     @Environment(AppModel.self) private var model
     @Query(sort: \Idea.createdAt, order: .reverse) private var ideas: [Idea]
+    @Query(sort: \ItemCollection.name) private var collections: [ItemCollection]
     @State private var search = ""
     @State private var filter: IdeaFilter = .todo
     @State private var collectionID: String?
@@ -46,6 +47,11 @@ struct IdeasView: View {
         }
     }
 
+    private var theme: CollectionTheme {
+        guard let id = collectionID, let c = collections.first(where: { $0.id == id }) else { return .neutral }
+        return model.library.theme(of: c)
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             List {
@@ -58,13 +64,15 @@ struct IdeasView: View {
                 }
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
 
                 let items = visible
                 if items.isEmpty {
-                    emptyState.listRowSeparator(.hidden)
+                    emptyState.listRowSeparator(.hidden).listRowBackground(Color.clear)
                 } else {
                     ForEach(items) { idea in
                         IdeaRow(idea: idea, open: { path.append(idea.id) }, toggleDone: { toggleDone(idea) })
+                            .listRowBackground(Color.clear)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) { model.library.delete(idea) } label: { Label("Удалить", systemImage: "trash") }
                             }
@@ -72,6 +80,8 @@ struct IdeasView: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(theme == .neutral ? .automatic : .hidden)
+            .collectionTheme(theme)
             .searchable(text: $search, prompt: Text("Поиск"))
             .navigationTitle("Идеи")
             .navigationBarTitleDisplayMode(.inline)
@@ -86,7 +96,7 @@ struct IdeasView: View {
                 }
             }
             .navigationDestination(for: String.self) { id in
-                IdeaEditView(ideaID: id)
+                IdeaEditView(ideaID: id, theme: theme)
             }
             .sheet(isPresented: Binding(get: { randomIdeaID != nil }, set: { if !$0 { randomIdeaID = nil } })) {
                 if let id = randomIdeaID, let idea = ideas.first(where: { $0.id == id }) {
@@ -222,9 +232,11 @@ struct IdeaEditView: View {
     @State private var showCollections = false
     @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
+    let theme: CollectionTheme
 
-    init(ideaID: String) {
+    init(ideaID: String, theme: CollectionTheme = .neutral) {
         _matches = Query(filter: #Predicate<Idea> { $0.id == ideaID })
+        self.theme = theme
     }
 
     var body: some View {
@@ -254,11 +266,11 @@ struct IdeaEditView: View {
                 }
             }
             Section {
-                TextField("Название", text: $idea.title, axis: .vertical)
+                TextField("Название", text: Binding(get: { idea.title }, set: { idea.title = $0; idea.markEdited(.title) }), axis: .vertical)
                     .lineLimit(1...3)
                     .focused($titleFocused)
                     .accessibilityIdentifier("idea-title")
-                TextField("Описание", text: $idea.details, axis: .vertical)
+                TextField("Описание", text: Binding(get: { idea.details }, set: { idea.details = $0; idea.markEdited(.summary) }), axis: .vertical)
                     .lineLimit(2...10)
                     .accessibilityIdentifier("idea-details")
             }
@@ -294,6 +306,8 @@ struct IdeaEditView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollContentBackground(theme == .neutral ? .automatic : .hidden)
+        .collectionTheme(theme, showsMotif: false, grouped: true)
         .navigationTitle(idea.title.isEmpty ? String(localized: "Новая идея") : idea.title)
         .sheet(isPresented: $showCollections) {
             CollectionPickerSheet(title: "Коллекции",
@@ -317,6 +331,7 @@ struct IdeaEditView: View {
                       let current = model.library.idea(id: id) else { return }
                 model.media.delete(current.imageName)
                 current.imageName = name
+                current.markEdited(.image)
                 model.library.save()
                 photoPick = nil
             }

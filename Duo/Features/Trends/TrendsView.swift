@@ -21,6 +21,7 @@ struct TrendsView: View {
 
     @Environment(AppModel.self) private var model
     @Query(sort: \Trend.createdAt, order: .reverse) private var trends: [Trend]
+    @Query(sort: \ItemCollection.name) private var collections: [ItemCollection]
     @State private var search = ""
     @State private var filter: TrendFilter = .all
     @State private var collectionID: String?
@@ -38,6 +39,12 @@ struct TrendsView: View {
             if let collectionID, !trend.collections.contains(where: { $0.id == collectionID }) { return false }
             return search.isEmpty || SearchMatcher.matches(query: search, in: trend.searchFields)
         }
+    }
+
+    /// The selected collection's atmosphere; the standard look otherwise.
+    private var theme: CollectionTheme {
+        guard let id = collectionID, let c = collections.first(where: { $0.id == id }) else { return .neutral }
+        return model.library.theme(of: c)
     }
 
     var body: some View {
@@ -79,6 +86,7 @@ struct TrendsView: View {
                     .searchable(text: $search, prompt: Text("Поиск"))
                 }
             }
+            .collectionTheme(theme)
             .navigationTitle("Тренды")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -86,7 +94,7 @@ struct TrendsView: View {
                 ToolbarItem(placement: .topBarTrailing) { AddButton() }
             }
             .navigationDestination(for: String.self) { id in
-                TrendDetailView(trendID: id)
+                TrendDetailView(trendID: id, theme: theme)
             }
         }
         .onChange(of: openTrendID) { _, id in

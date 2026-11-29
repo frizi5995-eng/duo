@@ -37,29 +37,45 @@ enum BackupService {
 
         let manifest = BackupManifest(
             createdAt: .now, appVersion: appVersion,
-            collections: collections.map { .init(id: $0.id, name: $0.name, createdAt: $0.createdAt) },
+            collections: collections.map { c in
+                var dto = BackupManifest.CollectionDTO(id: c.id, name: c.name, createdAt: c.createdAt)
+                dto.themeRaw = c.themeRaw
+                return dto
+            },
             trends: trends.map { t in
                 track(t.imageName); track(t.attachmentName)
-                return BackupManifest.TrendDTO(
+                var dto = BackupManifest.TrendDTO(
                     id: t.id, urlString: t.urlString, canonicalKey: t.canonicalKey, platform: t.platformRaw, title: t.title,
                     summary: t.summary, author: t.author, note: t.note, aiSummary: t.aiSummary, aiAnalyzedAt: t.aiAnalyzedAt,
                     categories: t.categories, imageName: t.imageName, isFilmed: t.isFilmed, filmedAt: t.filmedAt,
                     attachmentName: t.attachmentName, attachmentIsVideo: t.attachmentIsVideo, isUnavailable: t.isUnavailable,
                     metadataFetchedAt: t.metadataFetchedAt, createdAt: t.createdAt, collectionIDs: t.collections.map { $0.id })
+                dto.originalURLString = t.originalURLString; dto.hashtags = t.hashtags; dto.musicTitle = t.musicTitle
+                dto.durationSeconds = t.durationSeconds; dto.placeName = t.placeName; dto.editedFields = t.editedFieldsRaw
+                dto.dismissedCollectionIDs = t.dismissedCollectionIDs
+                return dto
             },
             wishes: wishes.map { w in
                 track(w.imageName)
-                return BackupManifest.WishDTO(
+                var dto = BackupManifest.WishDTO(
                     id: w.id, title: w.title, owner: w.ownerRaw, priceText: w.priceText, urlString: w.urlString,
                     canonicalKey: w.canonicalKey, details: w.details, note: w.note, priority: w.priority, status: w.statusRaw,
                     imageName: w.imageName, metadataFetchedAt: w.metadataFetchedAt, createdAt: w.createdAt)
+                dto.originalURLString = w.originalURLString; dto.fullTitle = w.fullTitle; dto.brand = w.brand
+                dto.storeName = w.storeName; dto.colorText = w.colorText; dto.sizeText = w.sizeText
+                dto.availability = w.availabilityRaw; dto.regularPriceText = w.regularPriceText; dto.priceUpdatedAt = w.priceUpdatedAt
+                dto.extraImageURLs = w.extraImageURLs; dto.editedFields = w.editedFieldsRaw
+                return dto
             },
             ideas: ideas.map { i in
                 track(i.imageName)
-                return BackupManifest.IdeaDTO(
+                var dto = BackupManifest.IdeaDTO(
                     id: i.id, title: i.title, details: i.details, urlString: i.urlString, canonicalKey: i.canonicalKey,
                     imageName: i.imageName, isDone: i.isDone, doneAt: i.doneAt, metadataFetchedAt: i.metadataFetchedAt,
                     createdAt: i.createdAt, collectionIDs: i.collections.map { $0.id })
+                dto.originalURLString = i.originalURLString; dto.editedFields = i.editedFieldsRaw
+                dto.dismissedCollectionIDs = i.dismissedCollectionIDs
+                return dto
             },
             partnerName: Prefs.partnerName.isEmpty ? nil : Prefs.partnerName)
 
@@ -108,6 +124,7 @@ enum BackupService {
                 collectionByID[dto.id] = sameName
             } else {
                 let created = ItemCollection(id: dto.id, name: dto.name, createdAt: dto.createdAt)
+                created.themeRaw = dto.themeRaw
                 context.insert(created)
                 collectionByID[dto.id] = created
                 summary.collections += 1
@@ -123,6 +140,9 @@ enum BackupService {
             item.isFilmed = dto.isFilmed; item.filmedAt = dto.filmedAt
             item.attachmentName = adopt(dto.attachmentName); item.attachmentIsVideo = dto.attachmentIsVideo
             item.isUnavailable = dto.isUnavailable; item.metadataFetchedAt = dto.metadataFetchedAt
+            item.originalURLString = dto.originalURLString; item.hashtags = dto.hashtags; item.musicTitle = dto.musicTitle
+            item.durationSeconds = dto.durationSeconds; item.placeName = dto.placeName; item.editedFieldsRaw = dto.editedFields
+            item.dismissedCollectionIDs = dto.dismissedCollectionIDs
             context.insert(item)
             item.collections = dto.collectionIDs.compactMap { collectionByID[$0] }
             summary.trends += 1
@@ -134,6 +154,10 @@ enum BackupService {
             item.priceText = dto.priceText; item.details = dto.details; item.note = dto.note
             item.priority = dto.priority; item.statusRaw = dto.status
             item.imageName = adopt(dto.imageName); item.metadataFetchedAt = dto.metadataFetchedAt
+            item.originalURLString = dto.originalURLString; item.fullTitle = dto.fullTitle; item.brand = dto.brand
+            item.storeName = dto.storeName; item.colorText = dto.colorText; item.sizeText = dto.sizeText
+            item.availabilityRaw = dto.availability; item.regularPriceText = dto.regularPriceText
+            item.priceUpdatedAt = dto.priceUpdatedAt; item.extraImageURLs = dto.extraImageURLs; item.editedFieldsRaw = dto.editedFields
             context.insert(item)
             summary.wishes += 1
         }
@@ -143,6 +167,8 @@ enum BackupService {
             let item = Idea(id: dto.id, title: dto.title, urlString: dto.urlString, canonicalKey: dto.canonicalKey, createdAt: dto.createdAt)
             item.details = dto.details; item.isDone = dto.isDone; item.doneAt = dto.doneAt
             item.imageName = adopt(dto.imageName); item.metadataFetchedAt = dto.metadataFetchedAt
+            item.originalURLString = dto.originalURLString; item.editedFieldsRaw = dto.editedFields
+            item.dismissedCollectionIDs = dto.dismissedCollectionIDs
             context.insert(item)
             item.collections = dto.collectionIDs.compactMap { collectionByID[$0] }
             summary.ideas += 1

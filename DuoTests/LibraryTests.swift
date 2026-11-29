@@ -21,7 +21,7 @@ final class LibraryTests: XCTestCase {
     }
 
     private func makeLibrary(storeURL: URL? = nil, mediaFolder: String = "media") throws -> Library {
-        let schema = Schema(versionedSchema: DuoSchemaV1.self)
+        let schema = Schema(versionedSchema: CurrentSchema.self)
         let config = storeURL.map { ModelConfiguration(schema: schema, url: $0) } ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, migrationPlan: DuoMigrationPlan.self, configurations: [config])
         let media = MediaStore(directory: tempDir.appendingPathComponent(mediaFolder, isDirectory: true))

@@ -36,6 +36,8 @@ public struct BackupManifest: Codable, Equatable, Sendable {
         public var id: String
         public var name: String
         public var createdAt: Date
+        /// 1.2: chosen theme (nil = automatic). Optional, so 1.0/1.1 backups still decode.
+        public var themeRaw: String?
         public init(id: String, name: String, createdAt: Date) { self.id = id; self.name = name; self.createdAt = createdAt }
     }
 
@@ -60,6 +62,14 @@ public struct BackupManifest: Codable, Equatable, Sendable {
         public var metadataFetchedAt: Date?
         public var createdAt: Date
         public var collectionIDs: [String]
+        // 1.2 (all optional: older backups decode, older versions ignore them)
+        public var originalURLString: String?
+        public var hashtags: [String]?
+        public var musicTitle: String?
+        public var durationSeconds: Int?
+        public var placeName: String?
+        public var editedFields: String?
+        public var dismissedCollectionIDs: [String]?
 
         public init(id: String, urlString: String, canonicalKey: String, platform: String, title: String, summary: String,
                     author: String, note: String, aiSummary: String, aiAnalyzedAt: Date?, categories: [String], imageName: String?,
@@ -89,6 +99,18 @@ public struct BackupManifest: Codable, Equatable, Sendable {
         public var imageName: String?
         public var metadataFetchedAt: Date?
         public var createdAt: Date
+        // 1.2
+        public var originalURLString: String?
+        public var fullTitle: String?
+        public var brand: String?
+        public var storeName: String?
+        public var colorText: String?
+        public var sizeText: String?
+        public var availability: String?
+        public var regularPriceText: String?
+        public var priceUpdatedAt: Date?
+        public var extraImageURLs: [String]?
+        public var editedFields: String?
 
         public init(id: String, title: String, owner: String, priceText: String, urlString: String, canonicalKey: String,
                     details: String, note: String, priority: Int, status: String, imageName: String?,
@@ -112,6 +134,10 @@ public struct BackupManifest: Codable, Equatable, Sendable {
         public var metadataFetchedAt: Date?
         public var createdAt: Date
         public var collectionIDs: [String]
+        // 1.2
+        public var originalURLString: String?
+        public var editedFields: String?
+        public var dismissedCollectionIDs: [String]?
 
         public init(id: String, title: String, details: String, urlString: String, canonicalKey: String, imageName: String?,
                     isDone: Bool, doneAt: Date?, metadataFetchedAt: Date?, createdAt: Date, collectionIDs: [String]) {

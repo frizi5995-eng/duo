@@ -7,6 +7,8 @@ struct WishlistView: View {
     @Binding var showSettings: Bool
     /// Re-renders the owner labels when the partner's name is changed in Settings.
     @AppStorage("partnerName") private var partnerName = ""
+    @AppStorage(Prefs.wishlistThemeKey) private var themeRaw = CollectionTheme.romance.rawValue
+    private var theme: CollectionTheme { CollectionTheme(rawValue: themeRaw) ?? .romance }
 
     @Environment(AppModel.self) private var model
     @Query(sort: \WishItem.createdAt, order: .reverse) private var wishes: [WishItem]
@@ -48,6 +50,7 @@ struct WishlistView: View {
                     .id(partnerName)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: DS.pagePadding, bottom: 0, trailing: DS.pagePadding))
+                    .listRowBackground(Color.clear)
                     .accessibilityIdentifier("wish-owner")
 
                     ChipRow {
@@ -58,17 +61,20 @@ struct WishlistView: View {
                     }
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
 
                 let items = visible
                 if items.isEmpty {
                     emptyState
                         .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 } else {
                     ForEach(items) { wish in
                         NavigationLink(value: wish.id) {
                             WishRow(wish: wish)
                         }
+                        .listRowBackground(Color.clear)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { model.library.delete(wish) } label: { Label("Удалить", systemImage: "trash") }
                         }
@@ -84,6 +90,8 @@ struct WishlistView: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(theme == .neutral ? .automatic : .hidden)
+            .collectionTheme(theme)
             .searchable(text: $search, prompt: Text("Поиск"))
             .navigationTitle("Wishlist")
             .navigationBarTitleDisplayMode(.inline)
@@ -111,7 +119,7 @@ struct WishlistView: View {
                 }
             }
             .navigationDestination(for: String.self) { id in
-                WishEditView(wishID: id)
+                WishEditView(wishID: id, theme: theme)
             }
             .photosPicker(isPresented: $showPhotoPicker, selection: $photoPick, matching: .images)
             .fullScreenCover(isPresented: $showCamera) {
@@ -160,21 +168,22 @@ struct WishlistView: View {
     }
 }
 
-/// List row: photo, title, price. Everything else lives on the detail screen.
+/// List row: a large photo, the short title and the price. Everything else lives on the detail screen.
 struct WishRow: View {
     let wish: WishItem
 
     var body: some View {
         HStack(spacing: 14) {
-            ThumbImage(name: wish.imageName, size: 64, symbol: "gift")
-            VStack(alignment: .leading, spacing: 4) {
+            ThumbImage(name: wish.imageName, size: 84, symbol: "gift")
+            VStack(alignment: .leading, spacing: 5) {
                 Text(wish.title.isEmpty ? String(localized: "Без названия") : wish.title)
                     .font(.body.weight(.medium))
                     .lineLimit(2)
                 if !wish.priceText.isEmpty {
                     Text(wish.priceText)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .accessibilityIdentifier("wish-row-price")
                 }
             }
             Spacer(minLength: 0)

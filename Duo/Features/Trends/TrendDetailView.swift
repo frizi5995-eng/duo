@@ -42,9 +42,12 @@ struct TrendDetailView: View {
     @State private var attachmentPick: PhotosPickerItem?
     @State private var isRefreshing = false
     @FocusState private var noteFocused: Bool
+    /// Atmosphere of the collection the trend was opened from.
+    let theme: CollectionTheme
 
-    init(trendID: String) {
+    init(trendID: String, theme: CollectionTheme = .neutral) {
         _matches = Query(filter: #Predicate<Trend> { $0.id == trendID })
+        self.theme = theme
     }
 
     var body: some View {
@@ -65,6 +68,7 @@ struct TrendDetailView: View {
                 header(trend)
                 if trend.isUnavailable { unavailableNote }
                 essence(trend)
+                details(trend)
                 note(trend)
                 tags(trend)
                 filmed(trend)
@@ -73,6 +77,7 @@ struct TrendDetailView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
+        .collectionTheme(theme, showsMotif: false)
         .onDisappear { model.library.save() }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -181,6 +186,38 @@ struct TrendDetailView: View {
         }
     }
 
+    /// Facts the platform states publicly: music, length, place, hashtags. Shown only when present.
+    @ViewBuilder
+    private func details(_ trend: Trend) -> some View {
+        let facts: [(String, String)] = [
+            trend.musicTitle.map { ("music.note", $0) },
+            trend.durationSeconds.map { ("clock", Self.duration($0)) },
+            trend.placeName.map { ("mappin.and.ellipse", $0) },
+        ].compactMap { $0 }
+        if !facts.isEmpty || !trend.tags.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(facts, id: \.1) { fact in
+                    Label(fact.1, systemImage: fact.0)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                if !trend.tags.isEmpty {
+                    Text(trend.tags.prefix(12).map { "#" + $0 }.joined(separator: " "))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("trend-hashtags")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    static func duration(_ seconds: Int) -> String {
+        seconds < 60 ? String(localized: "\(seconds) с") : String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
     private func note(_ trend: Trend) -> some View {
         @Bindable var trend = trend
         return VStack(alignment: .leading, spacing: 8) {
@@ -205,9 +242,10 @@ struct TrendDetailView: View {
                     Tag(title: String(localized: "Выбрать"), symbol: "plus")
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(DS.accent)
+                .foregroundStyle(theme.accent)
                 .accessibilityIdentifier("trend-collections")
             }
+            suggestions(trend)
             if !trend.trendCategories.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(trend.trendCategories, id: \.self) { category in
@@ -215,6 +253,39 @@ struct TrendDetailView: View {
                     }
                 }
                 .padding(.top, 2)
+            }
+        }
+    }
+
+    /// "Подходит к «Зима»" — collections the trend fits but is not in. One tap adds, × hides the suggestion.
+    @ViewBuilder
+    private func suggestions(_ trend: Trend) -> some View {
+        let byID = Dictionary(uniqueKeysWithValues: model.library.allCollections().map { ($0.id, $0) })
+        let suggested = model.library.collectionMatches(for: trend).prefix(2).compactMap { byID[$0.id] }
+        if !suggested.isEmpty {
+            FlowLayout(spacing: 8) {
+                ForEach(suggested) { collection in
+                    HStack(spacing: 6) {
+                        Button {
+                            model.library.toggle(collection, for: trend)
+                            Haptics.light()
+                        } label: {
+                            Label(String(localized: "В «\(collection.name)»"), systemImage: "plus")
+                                .font(.footnote.weight(.medium))
+                        }
+                        .accessibilityIdentifier("trend-suggestion")
+                        Button {
+                            model.library.dismissSuggestion(collection, for: trend)
+                        } label: {
+                            Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel(Text("Не предлагать"))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .overlay(Capsule().strokeBorder(theme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    .foregroundStyle(theme.accent)
+                }
             }
         }
     }
@@ -308,12 +379,12 @@ struct TrendEditSheet: View {
         NavigationStack {
             Form {
                 Section("Название") {
-                    TextField("Название", text: $trend.title, axis: .vertical)
+                    TextField("Название", text: Binding(get: { trend.title }, set: { trend.title = $0; trend.markEdited(.title) }), axis: .vertical)
                         .lineLimit(1...3)
                         .accessibilityIdentifier("trend-edit-title")
                 }
                 Section("Описание") {
-                    TextField("О чём этот тренд", text: $trend.summary, axis: .vertical)
+                    TextField("О чём этот тренд", text: Binding(get: { trend.summary }, set: { trend.summary = $0; trend.markEdited(.summary) }), axis: .vertical)
                         .lineLimit(3...10)
                         .accessibilityIdentifier("trend-edit-summary")
                 }
@@ -361,6 +432,7 @@ struct TrendEditSheet: View {
                           let current = model.library.trend(id: id) else { return }
                     model.media.delete(current.imageName)
                     current.imageName = name
+                    current.markEdited(.image)
                     model.library.save()
                     coverPick = nil
                 }
@@ -371,5 +443,6 @@ struct TrendEditSheet: View {
     private func toggle(_ category: TrendCategory) {
         if let i = trend.categories.firstIndex(of: category.rawValue) { trend.categories.remove(at: i) }
         else { trend.categories.append(category.rawValue) }
+        trend.markEdited(.categories)
     }
 }

@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var lastBackup = Prefs.lastBackupAt
 
     @State private var partnerName = Prefs.partnerName
+    @AppStorage(Prefs.wishlistThemeKey) private var wishlistThemeRaw = CollectionTheme.romance.rawValue
 
     var body: some View {
         NavigationStack {
@@ -51,10 +52,16 @@ struct SettingsView: View {
                 .submitLabel(.done)
                 .accessibilityIdentifier("partner-name")
                 .onChange(of: partnerName) { _, value in Prefs.partnerName = value }
+            Picker("Тема", selection: $wishlistThemeRaw) {
+                ForEach([CollectionTheme.romance, .neutral, .winter, .christmas, .summer, .spring, .autumn, .travel], id: \.self) { theme in
+                    Text(theme.title).tag(theme.rawValue)
+                }
+            }
+            .accessibilityIdentifier("wishlist-theme")
         } header: {
             Text("Wishlist")
         } footer: {
-            Text("Так будет называться первая вкладка в Wishlist и заголовок её списка при отправке.")
+            Text("Имя — название первой вкладки в Wishlist и заголовок её списка при отправке. Тема меняет только оформление.")
         }
     }
 

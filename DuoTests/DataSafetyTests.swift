@@ -44,7 +44,105 @@ final class DataSafetyTests: XCTestCase {
         }
         XCTAssertEqual(actual, expected, "Schema V1 changed. Actual fingerprint: \(actual.sorted { $0.key < $1.key })")
         XCTAssertEqual(DuoSchemaV1.versionIdentifier, Schema.Version(1, 0, 0))
-        XCTAssertEqual(DuoMigrationPlan.schemas.count, 1)
+        XCTAssertEqual(DuoMigrationPlan.schemas.count, 2)
+    }
+
+    /// Schema V2 is what 1.2.0 stores. Same rule: once released, never change it — add a V3.
+    func testSchemaV2IsUnchanged() {
+        let expected: [String: [String]] = [
+            "ItemCollection": ["createdAt", "id", "ideas", "name", "themeRaw", "trends"],
+            "Trend": ["aiAnalyzedAt", "aiSummary", "attachmentIsVideo", "attachmentName", "author", "canonicalKey", "categories",
+                      "collections", "createdAt", "dismissedCollectionIDs", "durationSeconds", "editedFieldsRaw", "filmedAt",
+                      "hashtags", "id", "imageName", "isFilmed", "isUnavailable", "metadataFetchedAt", "musicTitle", "note",
+                      "originalURLString", "placeName", "platformRaw", "summary", "title", "urlString"],
+            "WishItem": ["availabilityRaw", "brand", "canonicalKey", "colorText", "createdAt", "details", "editedFieldsRaw",
+                         "extraImageURLs", "fullTitle", "id", "imageName", "metadataFetchedAt", "note", "originalURLString",
+                         "ownerRaw", "priceText", "priceUpdatedAt", "priority", "regularPriceText", "sizeText", "statusRaw",
+                         "storeName", "title", "urlString"],
+            "Idea": ["canonicalKey", "collections", "createdAt", "details", "dismissedCollectionIDs", "doneAt", "editedFieldsRaw",
+                     "id", "imageName", "isDone", "metadataFetchedAt", "originalURLString", "title", "urlString"],
+        ]
+        let schema = Schema(versionedSchema: DuoSchemaV2.self)
+        var actual: [String: [String]] = [:]
+        for entity in schema.entities {
+            actual[entity.name] = (entity.attributes.map { $0.name } + entity.relationships.map { $0.name }).sorted()
+        }
+        XCTAssertEqual(actual, expected, "Schema V2 changed. Actual fingerprint: \(actual.sorted { $0.key < $1.key })")
+        // Every property added in V2 must be optional, so that rows written by 1.0/1.1 stay valid.
+        let v1 = Schema(versionedSchema: DuoSchemaV1.self)
+        for entity in schema.entities {
+            let old = Set(v1.entities.first { $0.name == entity.name }?.attributes.map { $0.name } ?? [])
+            for attribute in entity.attributes where !old.contains(attribute.name) {
+                XCTAssertTrue(attribute.isOptional, "\(entity.name).\(attribute.name) is new in V2 and must be optional")
+            }
+        }
+    }
+
+    /// The real upgrade path: a store written with schema V1 (1.0/1.1) is opened by this build through the
+    /// migration plan. Every record, relationship and field must survive; new fields start empty.
+    func testStoreWrittenByV1MigratesToV2WithoutLosingAnything() throws {
+        let storeURL = tempDir.appendingPathComponent("duo.store")
+        let created = Date(timeIntervalSince1970: 1_790_000_000)
+        do {
+            let v1 = Schema(versionedSchema: DuoSchemaV1.self)
+            let container = try ModelContainer(for: v1, configurations: [ModelConfiguration(schema: v1, url: storeURL)])
+            let context = ModelContext(container)
+            let italy = DuoSchemaV1.ItemCollection(id: "c1", name: "Италия 2026", createdAt: created)
+            context.insert(italy)
+            let trend = DuoSchemaV1.Trend(id: "t1", urlString: "https://www.tiktok.com/@a/video/7000000000000000001",
+                                          canonicalKey: "tiktok:7000000000000000001", platformRaw: "tiktok", createdAt: created)
+            trend.title = "Снежный ангел"; trend.summary = "Съёмка сверху #winter"; trend.author = "Anna"; trend.note = "личное"
+            trend.categories = ["couple"]; trend.imageName = "cover.jpg"; trend.isFilmed = true; trend.filmedAt = created
+            trend.attachmentName = "clip.mov"; trend.attachmentIsVideo = true; trend.metadataFetchedAt = created
+            context.insert(trend)
+            trend.collections = [italy]
+            let wish = DuoSchemaV1.WishItem(id: "w1", title: "Кольцо", ownerRaw: "partner", urlString: "https://shop.example/ring",
+                                            canonicalKey: "web:shop.example/ring", createdAt: created)
+            wish.priceText = "129 €"; wish.details = "16 размер"; wish.note = "сюрприз"; wish.priority = 2; wish.statusRaw = "bought"
+            context.insert(wish)
+            let idea = DuoSchemaV1.Idea(id: "i1", title: "Каток", createdAt: created)
+            idea.details = "в субботу"; idea.isDone = true; idea.doneAt = created
+            context.insert(idea)
+            idea.collections = [italy]
+            try context.save()
+        }
+
+        let v2 = Schema(versionedSchema: CurrentSchema.self)
+        let container = try ModelContainer(for: v2, migrationPlan: DuoMigrationPlan.self,
+                                           configurations: [ModelConfiguration(schema: v2, url: storeURL)])
+        let context = container.mainContext
+        let trend = try XCTUnwrap(try context.fetch(FetchDescriptor<Trend>()).first)
+        XCTAssertEqual(trend.id, "t1")
+        XCTAssertEqual(trend.title, "Снежный ангел")
+        XCTAssertEqual(trend.summary, "Съёмка сверху #winter")
+        XCTAssertEqual(trend.author, "Anna")
+        XCTAssertEqual(trend.note, "личное")
+        XCTAssertEqual(trend.categories, ["couple"])
+        XCTAssertEqual(trend.imageName, "cover.jpg")
+        XCTAssertEqual(trend.attachmentName, "clip.mov")
+        XCTAssertTrue(trend.isFilmed)
+        XCTAssertEqual(trend.createdAt, created)
+        XCTAssertEqual(trend.collections.map { $0.name }, ["Италия 2026"])
+        XCTAssertNil(trend.hashtags)
+        XCTAssertNil(trend.editedFieldsRaw)
+        let wish = try XCTUnwrap(try context.fetch(FetchDescriptor<WishItem>()).first)
+        XCTAssertEqual([wish.title, wish.priceText, wish.details, wish.note, wish.statusRaw, wish.ownerRaw],
+                       ["Кольцо", "129 €", "16 размер", "сюрприз", "bought", "partner"])
+        XCTAssertEqual(wish.priority, 2)
+        XCTAssertNil(wish.fullTitle)
+        XCTAssertNil(wish.priceUpdatedAt)
+        let idea = try XCTUnwrap(try context.fetch(FetchDescriptor<Idea>()).first)
+        XCTAssertEqual(idea.details, "в субботу")
+        XCTAssertTrue(idea.isDone)
+        XCTAssertEqual(idea.collections.map { $0.id }, ["c1"])
+        let collection = try XCTUnwrap(try context.fetch(FetchDescriptor<ItemCollection>()).first)
+        XCTAssertEqual(collection.trends.count, 1)
+        XCTAssertEqual(collection.ideas.count, 1)
+        XCTAssertNil(collection.themeRaw)
+
+        // The migrated store accepts the new fields.
+        wish.fullTitle = "Moonstone ring, sterling silver"; collection.themeRaw = "winter"
+        try context.save()
     }
 
     // MARK: Snapshot before an update
@@ -93,7 +191,7 @@ final class DataSafetyTests: XCTestCase {
 
     /// The snapshot is a real, openable copy of the database — not just bytes.
     func testSnapshotOfARealStoreOpensWithAllData() throws {
-        let schema = Schema(versionedSchema: DuoSchemaV1.self)
+        let schema = Schema(versionedSchema: CurrentSchema.self)
         let storeURL = tempDir.appendingPathComponent("duo.store")
         var trendID = ""
         do {

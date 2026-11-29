@@ -79,6 +79,8 @@ struct Chip: View {
     var symbol: String? = nil
     let isSelected: Bool
     let action: () -> Void
+    /// Follows the current collection theme (DS.accent otherwise).
+    @Environment(\.duoAccent) private var accent
 
     var body: some View {
         Button(action: action) {
@@ -89,7 +91,7 @@ struct Chip: View {
             .padding(.horizontal, 13)
             .padding(.vertical, 7)
             .foregroundStyle(isSelected ? Color.white : Color.primary)
-            .background(isSelected ? DS.accent : Color(.secondarySystemFill), in: Capsule())
+            .background(isSelected ? accent : Color(.secondarySystemFill), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])

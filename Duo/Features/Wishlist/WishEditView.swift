@@ -13,10 +13,13 @@ struct WishEditView: View {
     @State private var photoPick: PhotosPickerItem?
     @State private var confirmDelete = false
     @State private var isFetching = false
+    @State private var isRefreshingPrice = false
     @FocusState private var titleFocused: Bool
+    let theme: CollectionTheme
 
-    init(wishID: String) {
+    init(wishID: String, theme: CollectionTheme = .neutral) {
         _matches = Query(filter: #Predicate<WishItem> { $0.id == wishID })
+        self.theme = theme
     }
 
     var body: some View {
@@ -41,21 +44,44 @@ struct WishEditView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
                 }
+                if !wish.extraImages.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(wish.extraImages, id: \.self) { url in
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFill() } else { DS.placeholder }
+                                }
+                                .frame(width: 72, height: 72)
+                                .clipShape(RoundedRectangle(cornerRadius: DS.thumbCorner, style: .continuous))
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("wish-extra-images")
+                }
                 PhotosPicker(selection: $photoPick, matching: .images) {
                     Label(wish.imageName == nil ? "Добавить фото" : "Заменить фото", systemImage: "photo")
                 }
             }
 
             Section {
-                TextField("Название", text: $wish.title, axis: .vertical)
+                TextField("Название", text: Binding(get: { wish.title }, set: { wish.title = $0; wish.markEdited(.title) }), axis: .vertical)
                     .lineLimit(1...3)
                     .focused($titleFocused)
                     .accessibilityIdentifier("wish-title")
-                TextField("Цена", text: $wish.priceText)
+                if let full = wish.fullTitle, !full.isEmpty, full != wish.title {
+                    Text(full)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("wish-full-title")
+                }
+                TextField("Цена", text: Binding(get: { wish.priceText }, set: { wish.priceText = $0; wish.markEdited(.price) }))
                     .accessibilityIdentifier("wish-price")
                 TextField("Размер, цвет", text: $wish.details)
                     .accessibilityIdentifier("wish-details")
             }
+
+            shopDetails(wish)
 
             Section {
                 TextField("Ссылка", text: $wish.urlString)
@@ -104,6 +130,8 @@ struct WishEditView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollContentBackground(theme == .neutral ? .automatic : .hidden)
+        .collectionTheme(theme, showsMotif: false, grouped: true)
         .navigationTitle(wish.title.isEmpty ? String(localized: "Новое желание") : wish.title)
         .confirmationDialog("Удалить это желание?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
@@ -122,8 +150,79 @@ struct WishEditView: View {
                       let current = model.library.wish(id: id) else { return }
                 model.media.delete(current.imageName)
                 current.imageName = name
+                current.markEdited(.image)
                 model.library.save()
                 photoPick = nil
+            }
+        }
+    }
+
+    /// What the shop states: brand, shop, variant, stock, the price before a discount, and when the price was read.
+    @ViewBuilder
+    private func shopDetails(_ wish: WishItem) -> some View {
+        let hasLink = wish.url?.scheme?.hasPrefix("http") == true
+        let rows: [(LocalizedStringKey, String)] = [
+            wish.brand.map { ("Бренд", $0) },
+            wish.storeName.map { ("Магазин", $0) },
+            wish.variantText.map { ("Вариант", $0) },
+            availabilityText(wish.availability).map { ("Наличие", $0) },
+        ].compactMap { $0 }
+        if !rows.isEmpty || wish.regularPriceText != nil || wish.priceUpdatedAt != nil || hasLink {
+            Section {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    LabeledContent(row.0, value: row.1)
+                }
+                if let regular = wish.regularPriceText, !wish.priceText.isEmpty {
+                    LabeledContent("Без скидки") {
+                        Text(regular).strikethrough().foregroundStyle(.secondary)
+                    }
+                    .accessibilityIdentifier("wish-regular-price")
+                }
+                if hasLink {
+                    Button { refreshPrice(wish) } label: {
+                        if isRefreshingPrice { ProgressView() } else { Label("Обновить цену", systemImage: "arrow.clockwise") }
+                    }
+                    .disabled(isRefreshingPrice)
+                    .accessibilityIdentifier("wish-refresh-price")
+                }
+            } header: {
+                Text("Из магазина")
+            } footer: {
+                if let at = wish.priceUpdatedAt {
+                    Text("Цена от \(at.formatted(date: .abbreviated, time: .shortened)). Duo не следит за ценой сам — только по кнопке.")
+                }
+            }
+        }
+    }
+
+    private func availabilityText(_ a: Availability) -> String? {
+        switch a {
+        case .inStock: return String(localized: "Есть в наличии")
+        case .outOfStock: return String(localized: "Нет в наличии")
+        case .preorder: return String(localized: "Предзаказ")
+        default: return nil
+        }
+    }
+
+    /// An explicit request: the shop's current price replaces the stored one, also one typed by hand.
+    private func refreshPrice(_ wish: WishItem) {
+        let id = wish.id
+        commit(id: id)
+        isRefreshingPrice = true
+        Task {
+            if let w = model.library.wish(id: id) {
+                var edited = w.edited
+                edited.remove(.price)
+                w.editedFieldsRaw = edited.stored
+            }
+            let outcome = await model.library.refreshPrice(id: id)
+            isRefreshingPrice = false
+            switch outcome {
+            case .updated: model.show(notice: String(localized: "Цена обновлена")); Haptics.success()
+            case .unchanged: model.show(notice: String(localized: "Цена не изменилась"))
+            case .notFound: model.show(notice: String(localized: "Магазин не показал цену"))
+            case .offline: model.show(notice: String(localized: "Нет подключения"))
+            case .editedByHand: break
             }
         }
     }

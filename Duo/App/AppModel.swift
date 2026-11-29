@@ -97,7 +97,7 @@ final class AppModel {
         let build = StoreGuard.currentBuild
         StoreGuard.snapshotIfBuildChanged(directory: dir, currentBuild: build)
 
-        let schema = Schema(versionedSchema: DuoSchemaV1.self)
+        let schema = Schema(versionedSchema: CurrentSchema.self)
         var failure: String?
         var opened: ModelContainer?
         do {
@@ -161,6 +161,13 @@ enum Prefs {
     static var partnerName: String {
         get { defaults.string(forKey: "partnerName")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "partnerName") }
+    }
+
+    /// Wishlist look: a soft romance theme unless the user picked another one (or the standard look).
+    static let wishlistThemeKey = "wishlistTheme"
+    static var wishlistTheme: CollectionTheme {
+        get { CollectionTheme(rawValue: defaults.string(forKey: wishlistThemeKey) ?? "") ?? .romance }
+        set { defaults.set(newValue.rawValue, forKey: wishlistThemeKey) }
     }
 
     static var lastBackupAt: Date? {

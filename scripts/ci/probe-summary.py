@@ -34,7 +34,7 @@ has_title = lambda r: bool(r.get("title"))
 has_image = lambda r: bool(r.get("imageDownloaded"))
 has_price = lambda r: bool(r.get("price"))
 reached = lambda r: bool(r.get("reached"))
-errors = lambda r: not r.get("reached") or r.get("blocked")
+errors = lambda r: not r.get("title") and not r.get("imageDownloaded")
 
 print(f"### Extraction on real public links: {label} → this build\n")
 print("Measured from a GitHub-hosted runner (datacenter address). Some sites answer a phone on a home connection")
@@ -45,7 +45,7 @@ for kind, name in [("trend", "Trends"), ("product", "Products")]:
     print(f"| {name}: title | {fmt(rate(old, kind, has_title))} | {fmt(rate(new, kind, has_title))} |")
     print(f"| {name}: picture downloaded | {fmt(rate(old, kind, has_image))} | {fmt(rate(new, kind, has_image))} |")
 print(f"| Products: price | {fmt(rate(old, 'product', has_price))} | {fmt(rate(new, 'product', has_price))} |")
-print(f"| Sites that refused / failed | {fmt(rate(old, 'product', errors))} | {fmt(rate(new, 'product', errors))} |")
+print(f"| Nothing found (blocked or empty) | {fmt(rate(old, 'product', errors))} | {fmt(rate(new, 'product', errors))} |")
 print(f"| Requests per link (mean) | {mean(old, 'requests'):.1f} | {mean(new, 'requests'):.1f} |")
 print(f"| Seconds per link (mean) | {mean(old, 'seconds'):.2f} | {mean(new, 'seconds'):.2f} |")
 

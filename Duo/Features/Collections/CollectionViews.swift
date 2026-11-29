@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import DuoCore
 
 /// Filter chips for collections with everything needed to manage them in place:
 /// tap to filter, long-press to rename or delete, "+" to create.
@@ -8,6 +9,7 @@ struct CollectionChips: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \ItemCollection.name) private var collections: [ItemCollection]
     @State private var editor: CollectionNameEditor.Mode?
+    @State private var themeFor: ItemCollection?
 
     var body: some View {
         Group {
@@ -17,8 +19,10 @@ struct CollectionChips: View {
                 }
                 .contextMenu {
                     Button { editor = .rename(collection) } label: { Label("Переименовать", systemImage: "pencil") }
+                    Button { themeFor = collection } label: { Label("Тема", systemImage: "paintpalette") }
                     Button(role: .destructive) { delete(collection) } label: { Label("Удалить коллекцию", systemImage: "trash") }
                 }
+                .accessibilityIdentifier("collection-chip")
             }
             Button { editor = .create } label: {
                 Image(systemName: "plus")
@@ -32,11 +36,30 @@ struct CollectionChips: View {
             .accessibilityIdentifier("collection-add")
         }
         .modifier(CollectionNameEditor(mode: $editor) { created in selectedID = created.id })
+        .sheet(item: $themeFor) { collection in
+            CollectionThemeSheet(collection: collection)
+        }
     }
 
     private func delete(_ collection: ItemCollection) {
         if selectedID == collection.id { selectedID = nil }
         model.library.delete(collection)
+    }
+}
+
+/// Theme picker for one collection. "Автоматически" shows what the name and content suggest right now.
+struct CollectionThemeSheet: View {
+    let collection: ItemCollection
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let automatic: CollectionTheme = {
+            let items = collection.trends.prefix(40).map(\.classifierInput) + collection.ideas.prefix(20).map(\.classifierInput)
+            return ThemeDetector.theme(name: collection.name, itemTexts: Array(items))
+        }()
+        ThemePickerSheet(title: String(localized: "Тема «\(collection.name)»"), current: collection.chosenTheme, automatic: automatic) { theme in
+            model.library.setTheme(theme, for: collection)
+        }
     }
 }
 
