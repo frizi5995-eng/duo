@@ -189,3 +189,41 @@
 "Сохранить файлы данных" = "Save data files";
 "Duo не может открыть свои данные. Откройте приложение." = "Duo cannot open its data. Open the app.";
 "Сохранить ссылку в %@" = "Save a link to %@";
+
+/* 1.2 — collection themes */
+"Автоматически" = "Automatic";
+"Стандартная" = "Standard";
+"Зима" = "Winter";
+"Новый год" = "Christmas";
+"Романтика" = "Romance";
+"Лето" = "Summer";
+"Весна" = "Spring";
+"Осень" = "Autumn";
+"Сейчас: %@" = "Now: %@";
+"Автоматическая тема подбирается по названию коллекции и её содержимому. Выбранная вручную тема сама не меняется." = "The automatic theme follows the collection's name and content. A theme you choose yourself never changes by itself.";
+"Тема" = "Theme";
+"Тема «%@»" = "Theme of “%@”";
+"Имя — название первой вкладки в Wishlist и заголовок её списка при отправке. Тема меняет только оформление." = "The name labels the first Wishlist tab and the heading of her list when you send it. The theme only changes the look.";
+
+/* 1.2 — trends */
+"%lld с" = "%lld s";
+"В «%@»" = "To “%@”";
+"Не предлагать" = "Don’t suggest";
+
+/* 1.2 — wishlist */
+"Бренд" = "Brand";
+"Магазин" = "Shop";
+"Вариант" = "Variant";
+"Наличие" = "Availability";
+"Без скидки" = "Before discount";
+"Обновить цену" = "Update price";
+"Из магазина" = "From the shop";
+"Цена от %@. Duo не следит за ценой сам — только по кнопке." = "Price as of %@. Duo does not watch prices by itself — only when you tap the button.";
+"Есть в наличии" = "In stock";
+"Нет в наличии" = "Out of stock";
+"Предзаказ" = "Pre-order";
+"Цена обновлена" = "Price updated";
+"Цена не изменилась" = "The price has not changed";
+"Магазин не показал цену" = "The shop did not show a price";
+"Нет подключения" = "No connection";
+"Открытый код" = "Open source";

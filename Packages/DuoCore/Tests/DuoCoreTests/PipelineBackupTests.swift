@@ -91,6 +91,29 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(r.link.canonicalKey, "web:zara.com/item.html")
     }
 
+    /// One visitor gets the page, a later one is refused: what was found stays, and the link is not "blocked".
+    func testLaterRefusalDoesNotHideWhatWasFound() async {
+        let http = StubHTTP()
+        http.on("https://shop.example/p/9", agent: "iPhone", .init(body: #"<meta property="og:title" content="Wool Scarf"><meta property="og:type" content="product">"#))
+        http.on("https://shop.example/p/9", agent: "WhatsApp", .init(status: 403))
+        http.on("https://shop.example/p/9", agent: "facebookexternalhit", .init(status: 403))
+        let r = await MetadataPipeline(http: http).resolve(URL(string: "https://shop.example/p/9")!)
+        XCTAssertEqual(r.metadata.fullTitle, "Wool Scarf")
+        XCTAssertFalse(r.metadata.isBlocked)
+        XCTAssertLessThanOrEqual(r.requestCount, FetchLimits.maxRequestsPerLink)
+    }
+
+    func testUnsafeAddressesAreNeverRequested() async {
+        let http = StubHTTP()
+        let r = await MetadataPipeline(http: http).resolve(URL(string: "http://192.168.1.1/admin")!)
+        XCTAssertTrue(http.requested.isEmpty)
+        XCTAssertFalse(r.reachedNetwork)
+        // A redirect into the home network is not followed either.
+        http.on("https://short.example/x", .init(body: "<title>Router</title>", finalURL: "http://10.0.0.1/"))
+        let redirected = await MetadataPipeline(http: http).resolve(URL(string: "https://short.example/x")!)
+        XCTAssertNil(redirected.metadata.title)
+    }
+
     func testOfflineKeepsTheLinkAndInventsNothing() async {
         let http = StubHTTP(); http.offline = true
         let r = await MetadataPipeline(http: http).resolve(URL(string: "https://www.tiktok.com/@a/video/7000000000000000001")!)

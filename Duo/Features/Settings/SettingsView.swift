@@ -182,6 +182,7 @@ struct SettingsView: View {
                 LabeledContent("Автокопия базы перед обновлением", value: date.formatted(date: .abbreviated, time: .shortened))
                     .accessibilityIdentifier("store-snapshot")
             }
+            NavigationLink("Открытый код") { LicensesView() }
         } footer: {
             Text("Duo хранит всё только на этом iPhone: без аккаунта, без сервера и без сбора данных. Перед установкой новой версии база автоматически копируется на телефоне.")
         }

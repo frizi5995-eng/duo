@@ -233,6 +233,22 @@ final class SafetyAndTextTests: XCTestCase {
         XCTAssertFalse(Interstitial.isGate(title: "Wool Mittens", html: "<form class=g-recaptcha>", hasContentMetadata: true, finalURL: nil))
     }
 
+    /// Found on real pages during the 1.2 measurement.
+    func testRealWorldTitles() {
+        XCTAssertTrue(Interstitial.isGate(title: "Down for maintenance / H&M", html: "", hasContentMetadata: true, finalURL: nil))
+        // Breadcrumbs in <title>: the <h1> is the product name.
+        let crumbs = MetadataExtractor.fromHTML(
+            "<title>Lenovo GM2 pro wireless headphones - Austiņas - Austiņas - Skaņa &amp; Mikrofoni -</title>"
+            + "<h1 class=\"product-title\">Lenovo GM2 pro wireless headphones <span>(new)</span></h1>",
+            platform: .web, pageURL: URL(string: "https://www.pro-mix.lv/lv/item-72789/")!)
+        XCTAssertEqual(crumbs.fullTitle, "Lenovo GM2 pro wireless headphones")
+        // oEmbed captions get the short card title; the caption is kept.
+        let o = MetadataExtractor.fromOEmbed(Data(#"{"title":"soooo mini 🥧 which pies did you get right @KC.crafts.and.creations #shorts"}"#.utf8))
+        XCTAssertEqual(o?.title, "soooo mini 🥧 which pies did you get right")
+        XCTAssertEqual(o?.fullTitle, "soooo mini 🥧 which pies did you get right @KC.crafts.and.creations #shorts")
+        XCTAssertEqual(TitleShortener.shorten("Standard Rug Pad", brand: "Ruggable", language: .en), "Rug pad Ruggable Standard")
+    }
+
     func testHashtags() {
         XCTAssertEqual(TextTools.hashtags(in: "Hello #Winter #winter #2024 and #ski_trip! mail@x.com&#38;"), ["Winter", "ski_trip"])
         XCTAssertEqual(TextTools.hashtags(in: "без тегов"), [])
