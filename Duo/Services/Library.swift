@@ -148,7 +148,6 @@ final class Library {
         if item.imageName == nil, let name = await storeImage(from: resolution.imageCandidates) {
             if let current = trend(id: id), current.imageName == nil { current.imageName = name; save() } else { media.delete(name) }
         }
-        if Prefs.aiAutomatic { _ = await TrendAnalyzer.analyze(trendID: id, in: self) }
     }
 
     func refreshWish(id: String, force: Bool = false) async {

@@ -15,11 +15,15 @@ public struct BackupManifest: Codable, Equatable, Sendable {
     public var wishes: [WishDTO]
     public var ideas: [IdeaDTO]
     public var media: [MediaEntry]
+    /// Added in 1.1.0. Optional, so 1.0.0 backups (without it) still read fine.
+    public var partnerName: String?
 
     public init(formatVersion: Int = BackupArchive.currentFormatVersion, createdAt: Date, appVersion: String,
-                collections: [CollectionDTO], trends: [TrendDTO], wishes: [WishDTO], ideas: [IdeaDTO], media: [MediaEntry] = []) {
+                collections: [CollectionDTO], trends: [TrendDTO], wishes: [WishDTO], ideas: [IdeaDTO], media: [MediaEntry] = [],
+                partnerName: String? = nil) {
         self.formatVersion = formatVersion; self.createdAt = createdAt; self.appVersion = appVersion
         self.collections = collections; self.trends = trends; self.wishes = wishes; self.ideas = ideas; self.media = media
+        self.partnerName = partnerName
     }
 
     public struct MediaEntry: Codable, Equatable, Sendable {

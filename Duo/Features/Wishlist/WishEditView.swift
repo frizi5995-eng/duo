@@ -5,6 +5,8 @@ import DuoCore
 
 /// Everything about one wish. Only the title is required.
 struct WishEditView: View {
+    /// Re-renders the owner labels when the partner's name is changed in Settings.
+    @AppStorage("partnerName") private var partnerName = ""
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Query private var matches: [WishItem]
@@ -86,6 +88,7 @@ struct WishEditView: View {
                 Picker("Чьё желание", selection: $wish.ownerRaw) {
                     ForEach(WishOwner.allCases) { o in Text(o.title).tag(o.rawValue) }
                 }
+                .id(partnerName)
             }
 
             Section {

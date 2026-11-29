@@ -19,6 +19,8 @@ echo "| Stage | Result |"
 echo "|---|---|"
 echo "| DuoCore \`swift test\` (macOS) | $(st "${CORE:-}") |"
 echo "| App + tests build, iOS Simulator (Debug) | $(st "${SIMBUILD:-}") |"
+echo "| Upgrade test: previous release installed and filled | $(st "${OLDAPP:-}") |"
+echo "| Upgrade test: this build over it, data checked | $(st "${UPGRADE:-}") |"
 echo "| Unit tests in Simulator | $(st "${UNITTESTS:-}") |"
 echo "| UI tests in Simulator | $(st "${UITESTS:-}") |"
 echo "| iPhoneOS Release build (arm64, unsigned) | $(st "${DEVBUILD:-}") |"
@@ -45,7 +47,12 @@ for pair in "sim-build:Simulator build" "device-build:iPhoneOS build"; do
   echo
 done
 
-for pair in "unit-tests:Unit tests (Simulator)" "ui-tests:UI tests (Simulator)"; do
+if [[ -f report/upgrade.txt ]]; then
+  echo "## Upgrade test"
+  echo '```'; cut -c1-160 report/upgrade.txt; echo '```'
+fi
+
+for pair in "upgrade-test:Upgrade test (Simulator)" "unit-tests:Unit tests (Simulator)" "ui-tests:UI tests (Simulator)"; do
   f="logs/${pair%%:*}.log"; title="${pair#*:}"
   [[ -f "$f" ]] || continue
   echo "## $title"

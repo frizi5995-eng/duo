@@ -4,6 +4,8 @@ import DuoCore
 
 /// One sheet for everything: paste a link or type a name, the section is suggested, one tap saves.
 struct QuickAddSheet: View {
+    /// Re-renders the owner labels when the partner's name is changed in Settings.
+    @AppStorage("partnerName") private var partnerName = ""
     let currentSection: AppSection
     let onSaved: (SaveResult) -> Void
 
@@ -101,6 +103,7 @@ struct QuickAddSheet: View {
                     ForEach(WishOwner.allCases) { o in Text(o.title).tag(o) }
                 }
                 .pickerStyle(.segmented)
+                .id(partnerName)
             }
             if link == nil && section == .trends {
                 Text("Тренд сохраняется по ссылке на видео. Для названия без ссылки выберите Wishlist или Идеи.")

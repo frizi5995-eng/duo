@@ -1,6 +1,6 @@
 // swift-tools-version:5.9
 // DuoCore — pure-Swift logic (Foundation only): link classification, metadata parsing, backup container,
-// wishlist text export, AI request building. Runs on Linux, so it is tested cheaply in CI:  swift test
+// wishlist text export. Runs on Linux, so it is tested cheaply in CI:  swift test
 import PackageDescription
 
 let package = Package(

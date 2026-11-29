@@ -171,8 +171,7 @@ final class LibraryTests: XCTestCase {
         let collection = try XCTUnwrap(source.collection(named: "Италия 2026"))
         let trendID = source.saveLink(URL(string: "https://www.tiktok.com/@a/video/7000000000000000002")!, to: .trends, fetch: false).itemID
         let trend = try XCTUnwrap(source.trend(id: trendID))
-        trend.title = "Закат"; trend.summary = "Описание"; trend.note = "заметка"; trend.aiSummary = "Объяснение"
-        trend.aiAnalyzedAt = Date(timeIntervalSince1970: 1_800_000_000); trend.isFilmed = true
+        trend.title = "Закат"; trend.summary = "Описание"; trend.note = "заметка"; trend.isFilmed = true
         let coverName = await source.importImage(sampleJPEG(.systemTeal))
         trend.imageName = try XCTUnwrap(coverName)
         trend.attachmentName = try XCTUnwrap(source.media.saveVideo(Data(repeating: 7, count: 120_000), fileExtension: "mov"))
@@ -201,8 +200,6 @@ final class LibraryTests: XCTestCase {
         let restored = try XCTUnwrap(target.trend(id: trendID))
         XCTAssertEqual(restored.title, "Закат")
         XCTAssertEqual(restored.note, "заметка")
-        XCTAssertEqual(restored.aiSummary, "Объяснение")
-        XCTAssertNotNil(restored.aiAnalyzedAt, "a restored trend must not be sent to the AI again")
         XCTAssertTrue(restored.isFilmed)
         XCTAssertEqual(restored.collections.map { $0.name }, ["Италия 2026"])
         let cover = try XCTUnwrap(restored.imageName)

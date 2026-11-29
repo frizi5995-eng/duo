@@ -59,10 +59,16 @@ done
 if [[ -d "$APP/Metadata.appintents" ]]; then ok "Metadata.appintents present (Shortcuts action «Сохранить в Duo»)"; else bad "Metadata.appintents missing — the Shortcuts action would not be registered"; fi
 if [[ -d "$APP/PlugIns" ]]; then echo "- ℹ️ app extensions: $(ls "$APP/PlugIns" | tr '\n' ' ')"; else ok "no app extensions (nothing extra to register with a free Apple ID)"; fi
 
+echo; echo "### No AI / no secrets"
+for marker in api.anthropic.com claude- sk-ant x-api-key; do
+  if strings "$APP/$exe" | grep -q -- "$marker"; then bad "executable contains \`$marker\`"; else ok "no \`$marker\` in the executable"; fi
+done
+
 echo; echo "### Signing"
 if [[ -f "$APP/embedded.mobileprovision" ]]; then bad "embedded.mobileprovision present (unexpected for an unsigned build)"; else ok "no provisioning profile — unsigned as intended; SideStore signs it with your Apple ID"; fi
 if [[ -d "$APP/_CodeSignature" ]]; then bad "_CodeSignature present"; else ok "no _CodeSignature folder"; fi
 echo "- entitlements requested by the app: none (no App Groups, iCloud, push — all fine for a free Apple ID)"
+echo "- version: $(pb CFBundleShortVersionString) ($(pb CFBundleVersion)) — SideStore requires exactly these values in the source"
 
 echo
 if [[ $fail -eq 0 ]]; then echo "**IPA verification: PASSED**"; else echo "**IPA verification: FAILED**"; fi

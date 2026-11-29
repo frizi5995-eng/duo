@@ -1,38 +1,48 @@
-# Duo — real iOS build on GitHub-hosted runners. MANUAL ONLY (workflow_dispatch): nothing runs on push.
+# Duo — iOS build, tests and releases on GitHub-hosted runners. Manual only (Actions → "iOS build" → Run workflow).
 #
-# Cost (private repo, GitHub Free): included compute = $12/month; macOS ≈ $0.062/min (≈190 min), Linux ≈ $0.006/min.
-#   Without a payment method GitHub blocks usage once the included amount is used — it never bills you.
-#   In a public repository standard runners are free.
-# Cost guards: manual trigger · one run at a time · per-step timeouts · cheap Linux job for the core tests ·
-#   optional macOS stages via inputs · device build skipped if the simulator build failed.
-name: iOS build (manual)
+# Cost: this repository is public, so the standard runners used here (ubuntu-latest, xcode-27 — the standard
+# Apple-silicon macOS runner with Xcode 27, not a paid "large" runner) are free and do not use the account's minutes.
+#
+# What a full run does:
+#   1. DuoCore unit tests on Linux.
+#   2. On macOS: build the app, then the UPGRADE TEST — build the previous release (tag in PREVIOUS_RELEASE),
+#      install it on the simulator, let it save sample data, install this build over it, check nothing was lost.
+#   3. App unit tests and UI tests (with screenshots) on an iPhone 14 simulator.
+#   4. Release build for iPhone → unsigned IPA, verified.
+#   5. With "release" ticked and everything green: GitHub release vX.Y.Z with Duo.ipa, and the SideStore source
+#      (sidestore/source.json) updated so that SideStore offers the update.
+name: iOS build
 
 on:
   workflow_dispatch:
     inputs:
-      macos:
-        description: "Run the macOS (Xcode 27) job. Off = only the cheap Linux core tests."
+      ui_tests:
+        description: "UI tests + screenshots in the iOS Simulator"
         type: boolean
         default: true
-      ui_tests:
-        description: "Run UI tests + screenshots in the iOS Simulator"
+      upgrade_test:
+        description: "Upgrade test: previous release with data → this build over it"
         type: boolean
         default: true
       live_network:
-        description: "UI tests also save real TikTok / Instagram / YouTube / Pinterest links (needs internet from the runner)"
+        description: "UI tests also save real TikTok / Instagram / YouTube / Pinterest links"
         type: boolean
         default: true
-      device_build:
-        description: "Build iPhoneOS Release + package unsigned IPA"
+      release:
+        description: "Publish: GitHub release + SideStore source update (only if every check passed)"
         type: boolean
-        default: true
+        default: false
 
 concurrency:
   group: ios-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false   # never cut a release run in half
 
 permissions:
-  contents: read
+  contents: write   # needed only by the release step (GitHub release + commit of the SideStore source)
+
+env:
+  PREVIOUS_RELEASE: v1.0.0     # the version the upgrade test starts from; bump after each release
+  BUNDLE_ID: app.duo.personal.408r38
 
 defaults:
   run:
@@ -66,10 +76,10 @@ jobs:
         with: { name: core-linux-log, path: report/core-linux.log, retention-days: 10 }
 
   ios:
-    name: "macOS · Xcode 27 · project → simulator build/tests → iPhoneOS Release → IPA"
-    if: ${{ inputs.macos }}
-    runs-on: xcode-27            # GitHub-hosted, Apple Silicon, macOS 27 + Xcode 27.x (standard runner)
-    timeout-minutes: 75
+    name: "macOS · Xcode 27 · build → upgrade test → tests → IPA → release"
+    needs: core-linux
+    runs-on: xcode-27
+    timeout-minutes: 90
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -116,9 +126,57 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: |
-          defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false || true
           xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
           xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b | tail -n 3
+
+      - name: Upgrade test 1/2 — install the previous release and fill it with data
+        id: oldapp
+        if: ${{ inputs.upgrade_test && steps.simbuild.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          git fetch --depth=1 origin "refs/tags/$PREVIOUS_RELEASE:refs/tags/$PREVIOUS_RELEASE"
+          git worktree add ../duo-previous "$PREVIOUS_RELEASE"
+          (cd ../duo-previous && xcodegen generate >/dev/null && \
+            xcodebuild build -project Duo.xcodeproj -scheme Duo -configuration Debug -destination "id=$UDID" \
+              -derivedDataPath "$GITHUB_WORKSPACE/dd-previous" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO) 2>&1 | tee logs/previous-build.log
+          OLD_APP=dd-previous/Build/Products/Debug-iphonesimulator/Duo.app
+          echo "previous version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OLD_APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OLD_APP/Info.plist"))" | tee report/upgrade.txt
+          xcrun simctl uninstall "$UDID" "$BUNDLE_ID" || true
+          xcrun simctl install "$UDID" "$OLD_APP"
+          # The previous version saves its sample library (trends with covers, collections, notes, wishes, ideas).
+          xcrun simctl launch "$UDID" "$BUNDLE_ID" -duoSeedDemo -duoOffline -AppleLanguages "(ru)" -AppleLocale ru_RU
+          sleep 25
+          xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+          DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Library/Application Support/Duo"
+          echo "data written by the previous version:" | tee -a report/upgrade.txt
+          ls -la "$DATA" | tee -a report/upgrade.txt
+          echo "media files: $(ls "$DATA/Media" | wc -l)" | tee -a report/upgrade.txt
+          test -f "$DATA/duo.store"
+
+      - name: Upgrade test 2/2 — install this build over it and check every item
+        id: upgrade
+        if: ${{ steps.oldapp.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          TEST_RUNNER_DUO_UPGRADE_CHECK: "1"
+          TEST_RUNNER_DUO_SHOT_DIR: ${{ github.workspace }}/report/screenshots
+        run: |
+          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$UDID" -derivedDataPath dd-sim \
+            -only-testing:DuoUITests/UpgradeTests -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/upgrade-test.log
+          DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Library/Application Support/Duo"
+          echo "after the update:" | tee -a report/upgrade.txt
+          echo "installed version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" app)/Info.plist")" | tee -a report/upgrade.txt
+          echo "media files: $(ls "$DATA/Media" | wc -l)" | tee -a report/upgrade.txt
+          echo "snapshots made before opening the store:" | tee -a report/upgrade.txt
+          ls -la "$DATA/StoreSnapshots" | tee -a report/upgrade.txt
+          grep -q "Executed 1 test, with 0 failures" logs/upgrade-test.log
 
       - name: Unit tests in iOS Simulator
         id: unittests
@@ -135,7 +193,7 @@ jobs:
         id: uitests
         if: ${{ inputs.ui_tests && steps.simbuild.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 35
+        timeout-minutes: 40
         env:
           # xcodebuild forwards TEST_RUNNER_* variables to the test process (without the prefix).
           TEST_RUNNER_DUO_SHOT_DIR: ${{ github.workspace }}/report/screenshots
@@ -145,7 +203,7 @@ jobs:
             rm -rf report/UITests.xcresult
             xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" \
               -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-sim \
-              -only-testing:DuoUITests -parallel-testing-enabled NO \
+              -only-testing:DuoUITests -skip-testing:DuoUITests/UpgradeTests -parallel-testing-enabled NO \
               -retry-tests-on-failure -test-iterations 2 \
               -resultBundlePath report/UITests.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/ui-tests.log
           }
@@ -179,7 +237,7 @@ jobs:
 
       - name: Build iPhoneOS Release (arm64, no code signing)
         id: devbuild
-        if: ${{ inputs.device_build && steps.simbuild.outcome == 'success' }}
+        if: ${{ steps.simbuild.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 30
         run: |
@@ -204,6 +262,8 @@ jobs:
         env:
           CORE: ${{ steps.core.outcome }}
           SIMBUILD: ${{ steps.simbuild.outcome }}
+          OLDAPP: ${{ steps.oldapp.outcome }}
+          UPGRADE: ${{ steps.upgrade.outcome }}
           UNITTESTS: ${{ steps.unittests.outcome }}
           UITESTS: ${{ steps.uitests.outcome }}
           DEVBUILD: ${{ steps.devbuild.outcome }}
@@ -221,7 +281,7 @@ jobs:
         with:
           name: build-report
           path: report/
-          retention-days: 10
+          retention-days: 14
 
       - name: Upload unsigned IPA
         if: ${{ steps.ipa.outcome == 'success' }}
@@ -231,19 +291,45 @@ jobs:
           path: |
             Duo-unsigned.ipa
             Duo-unsigned.ipa.sha256
-          retention-days: 10
+          retention-days: 14
           compression-level: 0     # an .ipa is already a zip
 
       - name: Fail the job if any stage failed (no silent green)
+        id: gate
         if: always()
         run: |
           fail=0
-          for s in "core:${{ steps.core.outcome }}" "simulator build:${{ steps.simbuild.outcome }}" "unit tests:${{ steps.unittests.outcome }}" "ui tests:${{ steps.uitests.outcome }}" "device build:${{ steps.devbuild.outcome }}" "ipa:${{ steps.ipa.outcome }}"; do
+          for s in "core:${{ steps.core.outcome }}" "simulator build:${{ steps.simbuild.outcome }}" "previous version:${{ steps.oldapp.outcome }}" "upgrade test:${{ steps.upgrade.outcome }}" "unit tests:${{ steps.unittests.outcome }}" "ui tests:${{ steps.uitests.outcome }}" "device build:${{ steps.devbuild.outcome }}" "ipa:${{ steps.ipa.outcome }}"; do
             name="${s%%:*}"; res="${s##*:}"
             echo "$name → ${res:-not run}"
             if [[ "$res" == "failure" ]]; then fail=1; fi
           done
-          if [[ "${{ steps.unittests.outcome }}" != "success" ]]; then fail=1; fi
+          [[ "${{ steps.unittests.outcome }}" == "success" ]] || fail=1
+          [[ "${{ steps.ipa.outcome }}" == "success" ]] || fail=1
           if [[ "${{ inputs.ui_tests }}" == "true" && "${{ steps.uitests.outcome }}" != "success" ]]; then fail=1; fi
-          if [[ "${{ inputs.device_build }}" == "true" && "${{ steps.ipa.outcome }}" != "success" ]]; then fail=1; fi
+          if [[ "${{ inputs.upgrade_test }}" == "true" && "${{ steps.upgrade.outcome }}" != "success" ]]; then fail=1; fi
           exit $fail
+
+      - name: Publish release and update the SideStore source
+        if: ${{ inputs.release && steps.gate.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${{ inputs.ui_tests }}" != "true" || "${{ inputs.upgrade_test }}" != "true" ]]; then
+            echo "::error::A release needs the UI tests and the upgrade test switched on."; exit 1
+          fi
+          INFO=dd-device/Build/Products/Release-iphoneos/Duo.app/Info.plist
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$INFO")
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::Release $TAG already exists — raise MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml."; exit 1; fi
+          python3 scripts/ci/release-notes.py "$VERSION" CHANGELOG.md > release-notes.md
+          cp Duo-unsigned.ipa Duo.ipa
+          shasum -a 256 Duo.ipa > Duo.ipa.sha256
+          gh release create "$TAG" Duo.ipa Duo.ipa.sha256 --title "Duo $VERSION" --notes-file release-notes.md --target "$GITHUB_SHA"
+          python3 scripts/ci/update-source.py Duo.ipa "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Duo.ipa" release-notes.md sidestore/source.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sidestore/source.json
+          git commit -m "SideStore source: Duo $VERSION"
+          git push origin HEAD:main
+          { echo "## Released $TAG"; echo "- IPA: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"; echo "- SideStore source: https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/sidestore/source.json"; } >> "$GITHUB_STEP_SUMMARY"

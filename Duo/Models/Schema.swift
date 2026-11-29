@@ -34,7 +34,8 @@ enum DuoSchemaV1: VersionedSchema {
         var summary: String
         var author: String
         var note: String
-        /// Optional AI explanation. Written once; `aiAnalyzedAt` prevents paying for it twice.
+        /// Legacy field from 1.0.0 (optional AI explanation, removed in 1.1.0). Kept so that schema V1 stays
+        /// byte-for-byte compatible with stores written by 1.0.0. Never written any more.
         var aiSummary: String
         var aiAnalyzedAt: Date?
         var categories: [String]
@@ -110,7 +111,15 @@ typealias WishItem = DuoSchemaV1.WishItem
 typealias Idea = DuoSchemaV1.Idea
 typealias ItemCollection = DuoSchemaV1.ItemCollection
 
-/// Future schema versions are appended here with migration stages, so an update never recreates the store.
+/// How the database changes between app versions — read before touching any @Model above:
+///
+/// 1. `DuoSchemaV1` is frozen: it is what 1.0.0 and 1.1.0 write. Never rename, retype or delete its properties.
+///    `DataSafetyTests.testSchemaV1IsUnchanged` fails the build if it changes by accident.
+/// 2. A change goes into a new `DuoSchemaV2` (a copy of V1 with the change), appended to `schemas`, plus a
+///    `MigrationStage` from V1 to V2 below. New properties need default values so existing rows stay valid.
+/// 3. The upgrade test in CI installs the previous release, fills it with data, installs the new build over it
+///    and checks that everything is still there.
+/// 4. Before a new build opens the store, `StoreGuard` copies it; if opening fails, nothing is deleted.
 enum DuoMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] { [DuoSchemaV1.self] }
     static var stages: [MigrationStage] { [] }
@@ -124,7 +133,9 @@ enum WishOwner: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .partner: return String(localized: "Её")
+        case .partner:
+            let name = Prefs.partnerName
+            return name.isEmpty ? String(localized: "Её") : name
         case .mine: return String(localized: "Мои")
         case .ours: return String(localized: "Наши")
         }
@@ -133,7 +144,9 @@ enum WishOwner: String, CaseIterable, Identifiable {
     /// Heading used when a list is exported for someone else.
     var exportHeading: String {
         switch self {
-        case .partner: return String(localized: "Её wishlist")
+        case .partner:
+            let name = Prefs.partnerName
+            return name.isEmpty ? String(localized: "Её wishlist") : String(localized: "Wishlist: \(name)")
         case .mine: return String(localized: "Мой wishlist")
         case .ours: return String(localized: "Наш wishlist")
         }
@@ -173,9 +186,9 @@ extension Trend {
         return platform.displayName
     }
 
-    /// Text shown under "Суть": the AI explanation when there is one, otherwise the author's own caption.
-    var essence: String { aiSummary.isEmpty ? summary : aiSummary }
-    var searchFields: [String] { [title, summary, author, note, aiSummary] + collections.map { $0.name } + trendCategories.map { $0.title } }
+    /// Text shown under "Суть": the author's own caption or description (editable).
+    var essence: String { summary }
+    var searchFields: [String] { [title, summary, author, note] + collections.map { $0.name } + trendCategories.map { $0.title } }
 }
 
 extension WishItem {

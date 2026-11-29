@@ -10,8 +10,16 @@ struct RootView: View {
     @State private var trendToOpen: String?
 
     var body: some View {
+        if let failure = model.storeFailure {
+            StoreRecoveryView(reason: failure)
+        } else {
+            library
+        }
+    }
+
+    private var library: some View {
         @Bindable var model = model
-        TabView(selection: $selection) {
+        return TabView(selection: $selection) {
             TrendsView(openTrendID: $trendToOpen, showSettings: $showSettings)
                 .tabItem { Label(AppSection.trends.title, systemImage: AppSection.trends.symbol) }
                 .tag(AppSection.trends)
@@ -36,14 +44,47 @@ struct RootView: View {
             if let notice = model.notice { NoticeBanner(text: notice) }
         }
         .animation(.snappy(duration: 0.25), value: model.notice)
-        .alert("Не удалось открыть хранилище", isPresented: .constant(model.storeFailure != nil && !storeAlertDismissed)) {
-            Button("Понятно") { storeAlertDismissed = true }
-        } message: {
-            Text("Данные на диске не тронуты, но в этом запуске не видны. Перезапустите приложение; если не поможет — восстановите резервную копию.")
-        }
     }
+}
 
-    @State private var storeAlertDismissed = false
+/// Shown instead of the library when the database cannot be opened. Nothing is deleted; the files can be saved.
+struct StoreRecoveryView: View {
+    let reason: String
+    @State private var files: [URL] = []
+    @State private var sharing = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image(systemName: "externaldrive.badge.exclamationmark")
+                .font(.system(size: 44))
+                .foregroundStyle(DS.accent)
+            Text("Не удалось открыть данные")
+                .font(.title3.weight(.semibold))
+            Text("Ваши тренды, желания, идеи, фото и видео не удалены — они остаются на iPhone. Закройте Duo и откройте снова. Если не поможет, сохраните файлы данных и установите предыдущую версию Duo поверх этой.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button {
+                files = StoreGuard.storeFiles(in: AppModel.storeDirectory)
+                sharing = !files.isEmpty
+            } label: {
+                Label("Сохранить файлы данных", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            Text(reason)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+            Spacer()
+        }
+        .padding(28)
+        .sheet(isPresented: $sharing) { ActivityView(items: files).ignoresSafeArea() }
+        .accessibilityIdentifier("store-recovery")
+    }
 }
 
 /// Toolbar pieces shared by the three sections: a small settings button on the left, add on the right.

@@ -5,6 +5,8 @@ import DuoCore
 
 struct WishlistView: View {
     @Binding var showSettings: Bool
+    /// Re-renders the owner labels when the partner's name is changed in Settings.
+    @AppStorage("partnerName") private var partnerName = ""
 
     @Environment(AppModel.self) private var model
     @Query(sort: \WishItem.createdAt, order: .reverse) private var wishes: [WishItem]
@@ -43,6 +45,7 @@ struct WishlistView: View {
                         ForEach(WishOwner.allCases) { o in Text(o.title).tag(o) }
                     }
                     .pickerStyle(.segmented)
+                    .id(partnerName)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: DS.pagePadding, bottom: 0, trailing: DS.pagePadding))
                     .accessibilityIdentifier("wish-owner")

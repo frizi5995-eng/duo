@@ -40,8 +40,6 @@ struct TrendDetailView: View {
     @State private var showEdit = false
     @State private var confirmDelete = false
     @State private var attachmentPick: PhotosPickerItem?
-    @State private var isAnalyzing = false
-    @State private var aiMessage: String?
     @State private var isRefreshing = false
     @FocusState private var noteFocused: Bool
 
@@ -179,23 +177,6 @@ struct TrendDetailView: View {
                     .font(.callout)
                     .textSelection(.enabled)
                     .accessibilityIdentifier("trend-essence")
-                if !trend.aiSummary.isEmpty {
-                    Label("Объяснение составлено ИИ по подписи и обложке", systemImage: "sparkles")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if TrendAnalyzer.isConfigured && trend.aiAnalyzedAt == nil {
-                Button {
-                    analyze(trend)
-                } label: {
-                    if isAnalyzing { ProgressView() } else { Label("Объяснить с помощью ИИ", systemImage: "sparkles") }
-                }
-                .font(.subheadline.weight(.medium))
-                .disabled(isAnalyzing)
-            }
-            if let aiMessage {
-                Text(aiMessage).font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -291,23 +272,6 @@ struct TrendDetailView: View {
     private func refresh(_ trend: Trend) {
         let id = trend.id
         Task { await model.library.refreshTrend(id: id, force: true) }
-    }
-
-    private func analyze(_ trend: Trend) {
-        let id = trend.id
-        isAnalyzing = true
-        aiMessage = nil
-        Task {
-            let outcome = await TrendAnalyzer.analyze(trendID: id, in: model.library)
-            isAnalyzing = false
-            switch outcome {
-            case .failed(let text): aiMessage = text
-            case .nothingToAnalyze: aiMessage = String(localized: "Пока нечего анализировать: нет ни подписи, ни обложки.")
-            case .done(let result) where !result.enoughInformation:
-                aiMessage = String(localized: "По подписи и обложке нельзя уверенно понять суть — объяснение не добавлено.")
-            default: break
-            }
-        }
     }
 
     private func attach(_ item: PhotosPickerItem, to trendID: String) async {

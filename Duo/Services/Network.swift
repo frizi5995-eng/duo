@@ -40,14 +40,4 @@ final class URLSessionHTTP: HTTPFetching, @unchecked Sendable {
         }
         return nil
     }
-
-    func post(_ url: URL, headers: [String: String], body: Data, timeout: TimeInterval) async throws -> (status: Int, body: Data) {
-        if forcedOffline { throw URLError(.notConnectedToInternet) }
-        var request = URLRequest(url: url, timeoutInterval: timeout)
-        request.httpMethod = "POST"
-        request.httpBody = body
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await session.data(for: request)
-        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
-    }
 }

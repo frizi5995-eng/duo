@@ -15,20 +15,14 @@ struct SettingsView: View {
     @State private var backupMessage: String?
     @State private var lastBackup = Prefs.lastBackupAt
 
-    // AI
-    @State private var hasKey = Keychain.readAPIKey() != nil
-    @State private var keyDraft = ""
-    @State private var modelDraft = Prefs.aiModel
-    @State private var automatic = Prefs.aiAutomatic
-    @State private var isVerifying = false
-    @State private var aiMessage: String?
+    @State private var partnerName = Prefs.partnerName
 
     var body: some View {
         NavigationStack {
             Form {
+                names
                 quickSave
                 backup
-                ai
                 about
             }
             .navigationTitle("Настройки")
@@ -44,6 +38,23 @@ struct SettingsView: View {
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.data, .item]) { result in
                 if case .success(let url) = result { restore(from: url) }
             }
+        }
+    }
+
+    // MARK: Names
+
+    private var names: some View {
+        Section {
+            TextField("Её имя", text: $partnerName)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .accessibilityIdentifier("partner-name")
+                .onChange(of: partnerName) { _, value in Prefs.partnerName = value }
+        } header: {
+            Text("Wishlist")
+        } footer: {
+            Text("Так будет называться первая вкладка в Wishlist и заголовок её списка при отправке.")
         }
     }
 
@@ -137,6 +148,7 @@ struct SettingsView: View {
         Task {
             do {
                 let summary = try await BackupService.restore(from: url, library: model.library)
+                partnerName = Prefs.partnerName
                 backupMessage = summary.total == 0 && summary.collections == 0
                     ? String(localized: "В копии нет ничего нового: всё уже есть в приложении.")
                     : String(localized: "Восстановлено: тренды — \(summary.trends), желания — \(summary.wishes), идеи — \(summary.ideas).")
@@ -154,80 +166,17 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: AI
-
-    private var ai: some View {
-        Section {
-            if hasKey {
-                HStack {
-                    Label("Ключ сохранён в Связке ключей", systemImage: "checkmark.seal")
-                    Spacer()
-                    Button("Удалить", role: .destructive) {
-                        Keychain.saveAPIKey("")
-                        hasKey = false
-                        aiMessage = nil
-                    }
-                    .buttonStyle(.borderless)
-                }
-                Toggle("Объяснять новые тренды автоматически", isOn: $automatic)
-                    .onChange(of: automatic) { _, value in Prefs.aiAutomatic = value }
-                LabeledContent("Модель") {
-                    TextField(ClaudeAPI.defaultModel, text: $modelDraft)
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onChange(of: modelDraft) { _, value in Prefs.aiModel = value }
-                }
-            } else {
-                SecureField("Ключ Claude API (sk-ant-…)", text: $keyDraft)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("ai-key")
-                Button {
-                    saveKey()
-                } label: {
-                    HStack {
-                        Text("Проверить и сохранить")
-                        Spacer()
-                        if isVerifying { ProgressView() }
-                    }
-                }
-                .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isVerifying)
-            }
-            if let aiMessage {
-                Text(aiMessage).font(.footnote).foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("Объяснение с ИИ")
-        } footer: {
-            Text("Без ключа всё работает как обычно. С ключом Duo один раз отправляет в Claude подпись и обложку нового тренда и сохраняет короткое объяснение. Ключ хранится только на этом iPhone; запросы оплачиваются с вашего аккаунта Anthropic.")
-        }
-    }
-
-    private func saveKey() {
-        let key = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        isVerifying = true
-        aiMessage = nil
-        Task {
-            if let problem = await TrendAnalyzer.verify(key: key, http: model.http) {
-                aiMessage = problem
-            } else {
-                Keychain.saveAPIKey(key)
-                hasKey = true
-                keyDraft = ""
-                aiMessage = String(localized: "Ключ работает.")
-            }
-            isVerifying = false
-        }
-    }
-
     // MARK: About
 
     private var about: some View {
         Section {
             LabeledContent("Версия", value: "\(BackupService.appVersion) (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+            if let date = StoreGuard.newestSnapshotDate(in: AppModel.storeDirectory) {
+                LabeledContent("Автокопия базы перед обновлением", value: date.formatted(date: .abbreviated, time: .shortened))
+                    .accessibilityIdentifier("store-snapshot")
+            }
         } footer: {
-            Text("Duo хранит всё только на этом iPhone: без аккаунта, без сервера и без сбора данных.")
+            Text("Duo хранит всё только на этом iPhone: без аккаунта, без сервера и без сбора данных. Перед установкой новой версии база автоматически копируется на телефоне.")
         }
     }
 }

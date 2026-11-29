@@ -20,11 +20,8 @@
 "Описание" = "Description";
 "Ссылка" = "Link";
 "Нет" = "None";
-"Понятно" = "OK";
 "Без названия" = "Untitled";
 "Ничего не найдено" = "Nothing found";
-"Не удалось открыть хранилище" = "The library could not be opened";
-"Данные на диске не тронуты, но в этом запуске не видны. Перезапустите приложение; если не поможет — восстановите резервную копию." = "Your data on disk was not touched, but it is not visible in this session. Restart the app; if that does not help, restore a backup.";
 
 /* Quick add */
 "Ссылка или название" = "Link or name";
@@ -63,15 +60,11 @@
 "Суть" = "The idea";
 "Описание получить не удалось. Его можно добавить вручную через «Изменить»." = "No description could be fetched. You can add one yourself via “Edit”.";
 "Описание появится, когда будет интернет. Его можно добавить и вручную через «Изменить»." = "The description will appear once you are online. You can also add one yourself via “Edit”.";
-"Объяснение составлено ИИ по подписи и обложке" = "Explanation written by AI from the caption and cover";
-"Объяснить с помощью ИИ" = "Explain with AI";
 "Заметка" = "Note";
 "Личная заметка" = "Private note";
 "Мы это сняли" = "We filmed it";
 "Убрать вложение" = "Remove attachment";
 "Прикрепить наше фото или видео" = "Attach our photo or video";
-"Пока нечего анализировать: нет ни подписи, ни обложки." = "Nothing to analyse yet: there is neither a caption nor a cover.";
-"По подписи и обложке нельзя уверенно понять суть — объяснение не добавлено." = "The caption and cover are not enough to tell what this is about — no explanation was added.";
 "О чём этот тренд" = "What this trend is about";
 "Обложка" = "Cover";
 "Выбрать из фото" = "Choose from Photos";
@@ -172,27 +165,8 @@
 "Копия создана более новой версией Duo. Обновите приложение." = "This backup was made by a newer version of Duo. Update the app.";
 "Файл копии повреждён." = "The backup file is damaged.";
 "Не удалось прочитать файл: %@" = "The file could not be read: %@";
-"Объяснение с ИИ" = "AI explanations";
-"Ключ сохранён в Связке ключей" = "Key stored in the Keychain";
-"Объяснять новые тренды автоматически" = "Explain new trends automatically";
-"Модель" = "Model";
-"Ключ Claude API (sk-ant-…)" = "Claude API key (sk-ant-…)";
-"Проверить и сохранить" = "Check and save";
-"Без ключа всё работает как обычно. С ключом Duo один раз отправляет в Claude подпись и обложку нового тренда и сохраняет короткое объяснение. Ключ хранится только на этом iPhone; запросы оплачиваются с вашего аккаунта Anthropic." = "Everything works without a key. With one, Duo sends the caption and cover of each new trend to Claude once and keeps a short explanation. The key is stored only on this iPhone; requests are billed to your Anthropic account.";
-"Ключ работает." = "The key works.";
 "Версия" = "Version";
-"Duo хранит всё только на этом iPhone: без аккаунта, без сервера и без сбора данных." = "Duo keeps everything on this iPhone only: no account, no server, no data collection.";
 
-/* AI errors */
-"Нет соединения с интернетом." = "No internet connection.";
-"Сервис ответил ошибкой. Попробуйте позже." = "The service returned an error. Try again later.";
-"Ключ API не подходит. Проверьте его в настройках." = "The API key was not accepted. Check it in Settings.";
-"На счёте API закончились средства." = "The API account has run out of credit.";
-"Эта модель недоступна для вашего ключа." = "This model is not available for your key.";
-"Слишком много запросов. Попробуйте чуть позже." = "Too many requests. Try again in a moment.";
-"Сервис перегружен. Попробуйте позже." = "The service is overloaded. Try again later.";
-"Модель отказалась анализировать эту публикацию." = "The model declined to analyse this post.";
-"Не удалось прочитать ответ модели." = "The model’s answer could not be read.";
 
 /* Shortcuts action */
 "Сохранить в Duo" = "Save to Duo";
@@ -203,3 +177,15 @@
 "Сохранено в тренды." = "Saved to Trends.";
 "Сохранено в wishlist." = "Saved to Wishlist.";
 "Сохранено в идеи." = "Saved to Ideas.";
+
+/* 1.1.0 — names, data safety */
+"Её имя" = "Her name";
+"Так будет называться первая вкладка в Wishlist и заголовок её списка при отправке." = "Used for the first Wishlist tab and as the heading when her list is shared.";
+"Wishlist: %@" = "Wishlist: %@";
+"Автокопия базы перед обновлением" = "Database copy before update";
+"Duo хранит всё только на этом iPhone: без аккаунта, без сервера и без сбора данных. Перед установкой новой версии база автоматически копируется на телефоне." = "Duo keeps everything on this iPhone only: no account, no server, no data collection. Before a new version runs for the first time, the database is copied on the phone.";
+"Не удалось открыть данные" = "The data could not be opened";
+"Ваши тренды, желания, идеи, фото и видео не удалены — они остаются на iPhone. Закройте Duo и откройте снова. Если не поможет, сохраните файлы данных и установите предыдущую версию Duo поверх этой." = "Your trends, wishes, ideas, photos and videos have not been deleted — they are still on the iPhone. Close Duo and open it again. If that does not help, save the data files and install the previous version of Duo over this one.";
+"Сохранить файлы данных" = "Save data files";
+"Duo не может открыть свои данные. Откройте приложение." = "Duo cannot open its data. Open the app.";
+"Сохранить ссылку в %@" = "Save a link to %@";

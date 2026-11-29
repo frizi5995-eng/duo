@@ -62,7 +62,7 @@ final class AppModel {
     let media: MediaStore
     let http: URLSessionHTTP
     let library: Library
-    /// Set when the on-disk store could not be opened and the app runs on a temporary one.
+    /// Set when the on-disk store could not be opened. The app then shows a recovery screen and writes nothing.
     let storeFailure: String?
 
     /// A link handed to the app from outside (duo://add?url=…); the quick-add sheet picks it up.
@@ -82,23 +82,34 @@ final class AppModel {
         self.flags = flags
         let fm = FileManager.default
         let dir = Self.storeDirectory
+        #if DEBUG
+        // Test-only switch: wipes the library before a UI test. Not compiled into release builds,
+        // so nothing in the shipped app can delete user data.
         if flags.resetData {
             try? fm.removeItem(at: dir)
             if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
         }
+        #endif
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        LegacyCleanup.run()
+
+        // Copy the database before a new version touches it for the first time.
+        let build = StoreGuard.currentBuild
+        StoreGuard.snapshotIfBuildChanged(directory: dir, currentBuild: build)
 
         let schema = Schema(versionedSchema: DuoSchemaV1.self)
         var failure: String?
         var opened: ModelContainer?
         do {
-            let config = ModelConfiguration(schema: schema, url: dir.appendingPathComponent("duo.store"))
+            let config = ModelConfiguration(schema: schema, url: dir.appendingPathComponent(StoreGuard.storeFileName))
             opened = try ModelContainer(for: schema, migrationPlan: DuoMigrationPlan.self, configurations: [config])
+            StoreGuard.markOpened(build: build)
         } catch {
             failure = error.localizedDescription
         }
         if opened == nil {
-            // Never overwrite a store that failed to open: keep it on disk and run on a temporary one.
+            // Never delete or overwrite a store that failed to open. The recovery screen is shown instead of the
+            // library; this temporary in-memory container only exists so that the app can start.
             let memory = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             opened = try? ModelContainer(for: schema, migrationPlan: DuoMigrationPlan.self, configurations: [memory])
         }
@@ -110,7 +121,7 @@ final class AppModel {
         self.library = Library(container: container, media: MediaStore.shared, http: self.http)
         self.library.onNotice = { [weak self] text in self?.show(notice: text) }
         #if DEBUG
-        if flags.seedDemo { DemoSeeder.seed(into: self.library, many: flags.manyItems) }
+        if flags.seedDemo && failure == nil { DemoSeeder.seed(into: self.library, many: flags.manyItems) }
         #endif
     }
 
@@ -146,18 +157,10 @@ enum Prefs {
         set { defaults.set(newValue.rawValue, forKey: "lastWishOwner") }
     }
 
-    static var aiModel: String {
-        get {
-            let stored = defaults.string(forKey: "aiModel")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return stored.isEmpty ? ClaudeAPI.defaultModel : stored
-        }
-        set { defaults.set(newValue, forKey: "aiModel") }
-    }
-
-    /// Analyse new trends automatically once a key is configured.
-    static var aiAutomatic: Bool {
-        get { defaults.object(forKey: "aiAutomatic") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "aiAutomatic") }
+    /// Name shown on the partner's wishlist tab. Kept on the device (and in backups), never in the source code.
+    static var partnerName: String {
+        get { defaults.string(forKey: "partnerName")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "partnerName") }
     }
 
     static var lastBackupAt: Date? {

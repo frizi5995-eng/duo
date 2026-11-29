@@ -60,7 +60,8 @@ enum BackupService {
                     id: i.id, title: i.title, details: i.details, urlString: i.urlString, canonicalKey: i.canonicalKey,
                     imageName: i.imageName, isDone: i.isDone, doneAt: i.doneAt, metadataFetchedAt: i.metadataFetchedAt,
                     createdAt: i.createdAt, collectionIDs: i.collections.map { $0.id })
-            })
+            },
+            partnerName: Prefs.partnerName.isEmpty ? nil : Prefs.partnerName)
 
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent(makeFileName())
         let directory = media.directory
@@ -148,6 +149,7 @@ enum BackupService {
         }
 
         try context.save()
+        if Prefs.partnerName.isEmpty, let name = manifest.partnerName, !name.isEmpty { Prefs.partnerName = name }
         return summary
     }
 }

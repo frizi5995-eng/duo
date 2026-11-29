@@ -18,6 +18,9 @@ struct SaveLinkIntent: AppIntent {
         guard let url = LinkClassifier.firstURL(in: link) else {
             return .result(dialog: IntentDialog(stringLiteral: String(localized: "В тексте нет ссылки.")))
         }
+        guard AppModel.shared.storeFailure == nil else {
+            return .result(dialog: IntentDialog(stringLiteral: String(localized: "Duo не может открыть свои данные. Откройте приложение.")))
+        }
         let library = AppModel.shared.library
         let classified = LinkClassifier.classify(url)
         let section = AppSection(SectionSuggester.suggest(for: classified))
