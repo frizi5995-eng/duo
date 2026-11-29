@@ -1,0 +1,33 @@
+# Public links for the extraction measurement (scripts/ci/probe.sh). "<kind>\t<url>".
+# kind: trend | product. Only public pages; no accounts. Sites that refuse automated requests stay in the list on
+# purpose: the measurement must show them as blocked, not hide them.
+#
+# Trends
+trend	https://www.tiktok.com/@scout2015/video/6718335390845095173?is_from_webapp=1
+trend	https://m.tiktok.com/@scout2015/video/6718335390845095173?_r=1
+trend	https://www.tiktok.com/@tiktok/video/7710348513128828191
+trend	https://www.instagram.com/reel/DHbVbT4Jx0c/?igsh=abc
+trend	https://www.youtube.com/shorts/xCSifKKaw2M?feature=share
+trend	https://youtu.be/xCSifKKaw2M
+trend	https://www.pinterest.com/pin/858146903966145189/
+# Shops: Latvia / Baltics
+product	https://dateks.lv/en/cenas/austinas/1104226-jbl-tune-310c-blue
+product	https://www.dateks.lv/en/cenas/elektriskas-tejkannas/1089634-tefal-bj551b10-tastea-kettle-grey-white
+product	https://pro-mix.lv/lv/video1/skana-mikrofoni2/austinas/item-72789
+product	https://www.ikea.com/lv/lv/p/billy-gramatplaukts-balts-00263850/
+product	https://www.ikea.com/ee/et/p/zebrasaev-laelamp-valge-plast-10522481/
+product	https://aio.lv/en/product--urbanista-1036027--11167063
+product	https://www.zara.com/lv/en/jacket-p02893704.html
+product	https://www2.hm.com/lv_lv/productpage.1334118001.html
+# Shops: EU / UK (variants, sale prices, sold-out sizes, pages without structured data)
+product	https://www.notino.co.uk/-/pd/JPG04036
+product	https://eu.lookfantastic.com/p/jean-paul-gaultier-le-beau-eau-de-toilette-125ml/12182791/
+product	https://johnlewis.com/jean-paul-gaultier-le-beau-eau-de-toilette/p4275079
+product	https://ruggable.com/products/standard-rug-pad
+product	https://www.zalando.de/nike-sportswear-air-force-1-unisex-sneaker-low-whiteuniversity-red-ni116d0u8-a11.html
+product	https://www.asos.com/nike/nike-premium-essentials-t-shirt-in-black/prd/200950750
+product	https://www.amazon.de/dp/B0DKLGMX7R
+product	https://ie.pandora.net/en/charms-bracelets/bracelets/chain-bracelets/pandora-moments-heart-clasp-snake-chain-bracelet/563050C00.html
+product	https://www.sephora.fr/p/le-beau---eau-de-toilette-485325.html
+product	https://www.etsy.com/listing/1084823392/personalized-leather-wallet-handmade
+product	https://www.decathlon.de/p/laufhose-3-4-kiprun-kanergy-damen-schwarz-rosa/100082/c1m8325217

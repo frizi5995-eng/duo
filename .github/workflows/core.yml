@@ -65,13 +65,13 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/report"
           swift test 2>&1 | tee "$GITHUB_WORKSPACE/report/core-macos.log"
       - name: Probe real links (1.2 vs previous release)
-        if: ${{ inputs.probe }}
+        if: ${{ inputs.probe || contains(github.event.head_commit.message, '[probe]') }}
         run: bash scripts/ci/probe.sh
       - name: Summary
         if: always()
         run: |
           { echo "### DuoCore on macOS"; echo '```'; grep -E "error:|failed|Executed|DUO-METRIC" report/core-macos.log | tail -n 120 || true; echo '```';
-            [ -f report/probe-summary.md ] && cat report/probe-summary.md; } >> "$GITHUB_STEP_SUMMARY"
+            if [ -f report/probe-summary.md ]; then cat report/probe-summary.md; fi; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: core-macos-report, path: report/, retention-days: 10 }
