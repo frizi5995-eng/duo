@@ -2,35 +2,61 @@ import Foundation
 
 /// What Duo could learn about a link. Every field is optional: nothing is invented when a site stays silent.
 public struct LinkMetadata: Equatable, Codable, Sendable {
+    /// Card title: short product name or short caption title.
     public var title: String?
+    /// The name exactly as the source gives it (kept for products whose card title was shortened).
+    public var fullTitle: String?
     /// Caption or description as published by the author or the site.
     public var summary: String?
     public var author: String?
     public var imageURL: URL?
+    /// More pictures of the same product, best first (without `imageURL`).
+    public var extraImages: [URL] = []
     public var siteName: String?
-    /// Ready-to-show price such as "129,99 €".
-    public var priceText: String?
+    public var product: ProductDetails?
+    public var media = MediaDetails()
+    /// Page keywords / tags (meta keywords, article:tag) — classification input only.
+    public var keywords: [String] = []
     /// True when the platform clearly reports the post as deleted, private or nonexistent.
     public var isUnavailable: Bool
+    /// True when the site answered with a bot check or login wall instead of the page.
+    public var isBlocked = false
+    /// Which extraction layers contributed (for diagnostics and measurements).
+    public var sources: [String] = []
 
     public init(title: String? = nil, summary: String? = nil, author: String? = nil, imageURL: URL? = nil,
-                siteName: String? = nil, priceText: String? = nil, isUnavailable: Bool = false) {
+                siteName: String? = nil, isUnavailable: Bool = false) {
         self.title = title; self.summary = summary; self.author = author; self.imageURL = imageURL
-        self.siteName = siteName; self.priceText = priceText; self.isUnavailable = isUnavailable
+        self.siteName = siteName; self.isUnavailable = isUnavailable
     }
 
+    public var priceText: String? { product?.price?.displayText }
+    public var price: PriceInfo? { product?.price }
+
     public var hasContent: Bool {
-        title != nil || summary != nil || author != nil || imageURL != nil || priceText != nil
+        title != nil || summary != nil || author != nil || imageURL != nil || product?.price != nil
     }
 
     /// Keeps existing values and fills only the gaps.
     public mutating func fillMissing(from other: LinkMetadata) {
         if title == nil { title = other.title }
+        if fullTitle == nil { fullTitle = other.fullTitle }
         if summary == nil { summary = other.summary }
         if author == nil { author = other.author }
         if imageURL == nil { imageURL = other.imageURL }
+        for u in other.extraImages where u != imageURL && !extraImages.contains(u) && extraImages.count < 5 { extraImages.append(u) }
         if siteName == nil { siteName = other.siteName }
-        if priceText == nil { priceText = other.priceText }
+        if let p = other.product {
+            if product == nil { product = p } else { product!.fillMissing(from: p) }
+        }
+        media.fillMissing(from: other.media)
+        for k in other.keywords where !keywords.contains(k) && keywords.count < 30 { keywords.append(k) }
+        for s in other.sources where !sources.contains(s) { sources.append(s) }
+    }
+
+    /// Classification input built from everything the source said.
+    public var classifierInput: Classifier.Input {
+        Classifier.Input(title: fullTitle ?? title, text: summary, hashtags: media.hashtags, keywords: keywords, place: media.place)
     }
 }
 
@@ -46,129 +72,177 @@ public enum MetadataExtractor {
         md.author = clean(obj["author_name"] as? String)
         md.siteName = clean(obj["provider_name"] as? String)
         if let t = obj["thumbnail_url"] as? String, let u = URL(string: t) { md.imageURL = u }
+        if md.hasContent { md.sources = ["oembed"] }
         return md
     }
 
     // MARK: HTML
 
-    public static func fromHTML(_ html: String, platform: LinkPlatform, pageURL: URL) -> LinkMetadata {
-        let page = HTMLMetaParser.parse(html)
+    public static func fromHTML(_ html: String, platform: LinkPlatform, pageURL: URL, language: TitleShortener.Language = .ru) -> LinkMetadata {
+        extract(PageParser.parse(html: html, url: pageURL), platform: platform, language: language)
+    }
+
+    public static func extract(_ page: PageSnapshot, platform: LinkPlatform, language: TitleShortener.Language = .ru) -> LinkMetadata {
+        let rawTitle = page.first("og:title", "twitter:title") ?? page.title
+        if Interstitial.isGate(title: page.title ?? rawTitle, html: page.html, hasContentMetadata: page.hasContentMetadata, finalURL: page.url) {
+            var md = LinkMetadata()
+            md.isBlocked = true
+            // Instagram serves an empty shell for removed posts; that is "unavailable", not "blocked".
+            if platform == .instagram { md.isUnavailable = true; md.isBlocked = false }
+            return md
+        }
         switch platform {
         case .instagram: return instagram(page)
-        case .tiktok: return tiktok(page, pageURL: pageURL)
-        case .pinterest: return pinterest(page, pageURL: pageURL)
-        case .youtube, .web: return generic(page, pageURL: pageURL)
+        case .tiktok: return tiktok(page)
+        case .pinterest: return pinterest(page, language: language)
+        case .youtube:
+            var md = generic(page, language: language, allowProduct: false)
+            md.media.fillMissing(from: MediaAdapters.youtube(page))
+            // The YouTube home page describes the site, not a video.
+            if md.title == "YouTube" || md.title == "- YouTube" { md.title = nil; md.summary = nil }
+            return md
+        case .web:
+            return generic(page, language: language, allowProduct: true)
         }
     }
 
-    static func generic(_ page: HTMLMeta, pageURL: URL) -> LinkMetadata {
+    static func generic(_ page: PageSnapshot, language: TitleShortener.Language, allowProduct: Bool) -> LinkMetadata {
         var md = LinkMetadata()
-        md.title = clean(page.first("og:title", "twitter:title")) ?? clean(page.title)
-        md.summary = clean(page.first("og:description", "twitter:description", "description"))
-        md.siteName = clean(page.first("og:site_name", "application-name"))
-        md.author = clean(page.first("author", "article:author"))
-        if let author = md.author, author.lowercased().hasPrefix("http") { md.author = nil }
-        md.imageURL = resolve(page.first("og:image:secure_url", "og:image", "twitter:image", "twitter:image:src"), against: pageURL)
+        var sources: [String] = []
+        let media = MediaAdapters.jsonLDMedia(page)
+        let product = allowProduct ? merged(ProductExtractor.extract(page), ProductExtractor.amazon(page)) : nil
 
-        let ld = JSONLD.scan(page.jsonLD)
-        if md.title == nil { md.title = clean(ld.name) }
-        if md.summary == nil { md.summary = clean(ld.description) }
-        if md.imageURL == nil { md.imageURL = resolve(ld.image, against: pageURL) }
-        if md.author == nil { md.author = clean(ld.author) }
-
-        // Price: structured data first, then the Open Graph product tags.
-        var amount = ld.price
-        var currency = ld.currency
-        if amount == nil {
-            amount = page.first("product:price:amount", "og:price:amount", "product:sale_price:amount", "price")
-            currency = page.first("product:price:currency", "og:price:currency", "product:sale_price:currency", "pricecurrency") ?? currency
+        // Title: product name → video/article name → Open Graph → Twitter → microdata → <title> → <h1>.
+        let siteName = clean(page.first("og:site_name", "application-name", "twitter:site"))?.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        let titleCandidates: [(String?, String)] = [
+            (product?.name, "jsonld"), (media.title, "jsonld"), (page.first("og:title"), "og"), (page.first("twitter:title"), "twitter"),
+            (firstMicrodata(page, "name"), "microdata"), (page.rdfa["schema:name"] ?? page.rdfa["dc:title"], "rdfa"),
+            (page.title, "html"), (page.h1, "html"),
+        ]
+        if let found = titleCandidates.first(where: { clean($0.0) != nil }), let t = clean(found.0) {
+            md.fullTitle = stripSiteSuffix(t, siteName: siteName, host: page.url.host)
+            sources.append(found.1)
+            // Shops often give a bare model name in JSON-LD ("BILLY") and the descriptive one in Open Graph
+            // ("BILLY grāmatplaukts, baltā krāsā"): prefer the longer title when it contains the short one.
+            if let og = clean(page.first("og:title")).map({ stripSiteSuffix($0, siteName: siteName, host: page.url.host) }),
+               let current = md.fullTitle, og.count > current.count, og.lowercased().contains(current.lowercased()), og.count <= 200 {
+                md.fullTitle = og
+            }
         }
-        if let amount { md.priceText = PriceText.format(amount: amount, currency: currency) }
+        md.summary = clean(page.first("og:description", "twitter:description", "description") ?? media.text)
+        md.author = clean(page.first("author", "article:author") ?? media.author)
+        if let a = md.author, a.lowercased().hasPrefix("http") || a.allSatisfy({ $0.isNumber }) { md.author = nil }
+        md.siteName = siteName ?? LinkClassifier.normalizedHost(page.url.host ?? "")
+
+        // Pictures: product images → og:image → twitter:image → microdata/JSON-LD → first large content image.
+        var images: [(URL, String)] = []
+        for key in ["og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"] {
+            for raw in page.metaAll[key] ?? [] { if let u = page.resolve(raw) { images.append((u, key.hasPrefix("og") ? "og" : "twitter")) } }
+        }
+        for u in product?.images ?? [] { images.append((u, "jsonld")) }
+        if let u = media.image { images.append((u, "jsonld")) }
+        for raw in firstMicrodataAll(page, "image") { if let u = page.resolve(raw) { images.append((u, "microdata")) } }
+        for u in page.images.prefix(3) { images.append((u, "html")) }
+        var seen = Set<String>()
+        let unique = images.filter { seen.insert(imageKey($0.0)).inserted && !looksLikeLogo($0.0) }
+        if let first = unique.first {
+            md.imageURL = upgradeImage(first.0)
+            sources.append(first.1)
+            md.extraImages = unique.dropFirst().prefix(4).map { upgradeImage($0.0) }
+        }
+
+        md.media.fillMissing(from: media.media)
+        md.keywords = keywordList(page)
+
+        if let product, product.price?.isValid == true || (page.first("og:type")?.lowercased().contains("product") ?? false) || product.name != nil && product.brand != nil {
+            md.product = product
+            if product.price?.isValid == true { sources.append("price") }
+            let name = md.fullTitle ?? product.name
+            md.fullTitle = name
+            if let name { md.title = TitleShortener.shorten(name, brand: product.brand, language: language) }
+        } else {
+            md.title = md.fullTitle.map { TextTools.shortCaptionTitle($0, limit: 90) }
+        }
+        md.sources = sources
         return md
     }
 
+    // MARK: Platforms
+
     /// Instagram puts author and caption into `og:title`:  `Author on Instagram: "caption"`.
-    static func instagram(_ page: HTMLMeta) -> LinkMetadata {
+    static func instagram(_ page: PageSnapshot) -> LinkMetadata {
         var md = LinkMetadata()
         md.siteName = "Instagram"
-        md.imageURL = page.first("og:image").flatMap { URL(string: $0) }
+        md.imageURL = page.first("og:image").flatMap { page.resolve($0) }
         guard let rawTitle = page.first("og:title") else {
             md.isUnavailable = md.imageURL == nil
             return md
         }
-        if let re = try? NSRegularExpression(pattern: #"^(.+?) on Instagram:\s*["“](.*?)["”]?\s*$"#, options: [.dotMatchesLineSeparators]) {
+        if let re = try? NSRegularExpression(pattern: #"^(.+?) (?:on Instagram|в Instagram|su Instagram|Instagram):\s*["“](.*?)["”]?\s*$"#, options: [.dotMatchesLineSeparators]) {
             let ns = rawTitle as NSString
             if let m = re.firstMatch(in: rawTitle, options: [], range: NSRange(location: 0, length: ns.length)) {
                 md.author = clean(ns.substring(with: m.range(at: 1)))
-                let caption = clean(ns.substring(with: m.range(at: 2)))
+                let caption = cleanCaption(ns.substring(with: m.range(at: 2)))
                 md.summary = caption
-                md.title = caption.map(shortTitle)
+                md.title = caption.map { TextTools.shortCaptionTitle($0) }
             }
         }
         if md.title == nil && md.author == nil {
-            // Unknown title shape (other language, new format): keep it as it is.
-            md.title = clean(rawTitle).map(shortTitle)
+            md.title = clean(rawTitle).map { TextTools.shortCaptionTitle($0) }
             md.summary = clean(page.first("og:description"))
         }
+        md.media.hashtags = TextTools.hashtags(in: md.summary ?? "")
+        md.sources = ["og"]
         return md
     }
 
     /// TikTok: the mobile page embeds the post as JSON; link-preview requests only get `og:title` = "TikTok · Author".
-    static func tiktok(_ page: HTMLMeta, pageURL: URL) -> LinkMetadata {
+    static func tiktok(_ page: PageSnapshot) -> LinkMetadata {
         var md = LinkMetadata()
         md.siteName = "TikTok"
-        if let raw = page.dataScripts["__UNIVERSAL_DATA_FOR_REHYDRATION__"],
-           let root = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any],
-           let scope = root["__DEFAULT_SCOPE__"] as? [String: Any] {
-            for key in ["webapp.reflow.video.detail", "webapp.video-detail", "webapp.reflow.photo.detail", "webapp.photo-detail"] {
-                guard let detail = scope[key] as? [String: Any] else { continue }
-                if let status = detail["statusCode"] as? Int, status != 0 { md.isUnavailable = true }
-                guard let item = (detail["itemInfo"] as? [String: Any])?["itemStruct"] as? [String: Any] else { continue }
-                let caption = clean(item["desc"] as? String)
-                md.summary = caption
-                md.title = caption.map(shortTitle)
-                if let author = item["author"] as? [String: Any] {
-                    md.author = clean(author["nickname"] as? String) ?? clean(author["uniqueId"] as? String)
-                }
-                if let video = item["video"] as? [String: Any] {
-                    for coverKey in ["cover", "originCover", "dynamicCover"] {
-                        if let c = video[coverKey] as? String, let u = URL(string: c) { md.imageURL = u; break }
-                    }
-                }
-                if md.imageURL == nil, let post = item["imagePost"] as? [String: Any],
-                   let cover = post["cover"] as? [String: Any], let list = cover["imageURL"] as? [String: Any],
-                   let urls = list["urlList"] as? [String], let first = urls.first, let u = URL(string: first) {
-                    md.imageURL = u
-                }
-                md.isUnavailable = false
-                break
-            }
+        if let post = MediaAdapters.tiktok(page) {
+            md.isUnavailable = post.unavailable
+            md.summary = post.caption
+            md.title = post.caption.map { TextTools.shortCaptionTitle($0) }.flatMap { $0.isEmpty ? nil : $0 }
+            md.author = post.author
+            md.imageURL = post.cover
+            md.media = post.media
+            if post.caption != nil || post.cover != nil { md.sources.append("tiktok-data") }
         }
-        if md.imageURL == nil { md.imageURL = page.first("og:image", "twitter:image").flatMap { URL(string: $0) } }
+        if md.imageURL == nil { md.imageURL = page.first("og:image", "twitter:image").flatMap { page.resolve($0) } }
         if md.author == nil, let t = page.first("og:title", "twitter:title") {
-            // "TikTok · Author"
             let parts = t.components(separatedBy: " · ")
             if parts.count == 2, parts[0] == "TikTok" { md.author = clean(parts[1]) }
+            else if let r = t.range(of: " on TikTok") { md.author = clean(String(t[..<r.lowerBound])) }
         }
         if md.summary == nil, let d = clean(page.first("og:description", "twitter:description", "description")),
-           !d.lowercased().hasPrefix("tiktok") {
-            md.summary = d
-            md.title = shortTitle(d)
+           !d.lowercased().hasPrefix("tiktok"), !d.lowercased().contains("make your day") {
+            // Preview answers prefix the caption with like/comment counts: "12.1K likes, 4125 comments. “caption”".
+            var caption = d
+            if let r = d.range(of: #"[“"](.+)[”"]\s*$"#, options: .regularExpression) {
+                caption = String(d[r]).trimmingCharacters(in: CharacterSet(charactersIn: "“”\" "))
+            }
+            md.summary = caption
+            md.title = TextTools.shortCaptionTitle(caption)
         }
+        if md.media.hashtags.isEmpty, let s = md.summary { md.media.hashtags = TextTools.hashtags(in: s) }
+        if md.imageURL != nil, !md.sources.contains("tiktok-data") { md.sources.append("og") }
         return md
     }
 
-    static func pinterest(_ page: HTMLMeta, pageURL: URL) -> LinkMetadata {
-        var md = generic(page, pageURL: pageURL)
+    static func pinterest(_ page: PageSnapshot, language: TitleShortener.Language) -> LinkMetadata {
+        var md = generic(page, language: language, allowProduct: false)
         md.siteName = "Pinterest"
-        md.priceText = nil
-        if md.title == nil && md.imageURL == nil { md.isUnavailable = true }
-        // "Title | tag one, tag two, …" → keep the title, the tags stay in the description.
-        if let t = md.title, let bar = t.range(of: " | ") {
+        md.product = nil
+        if md.fullTitle == nil && md.imageURL == nil { md.isUnavailable = true }
+        // "Title | tag one, tag two, …" → keep the title, the tags become keywords.
+        if let t = md.fullTitle, let bar = t.range(of: " | ") {
             let head = String(t[t.startIndex..<bar.lowerBound])
-            if !head.isEmpty { md.title = head }
+            md.keywords += t[bar.upperBound...].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if !head.isEmpty { md.fullTitle = head; md.title = TextTools.shortCaptionTitle(head) }
         }
         if let img = md.imageURL { md.imageURL = upgradePinterestImage(img) }
+        md.media.hashtags = TextTools.hashtags(in: [md.summary, md.fullTitle].compactMap { $0 }.joined(separator: " "))
         return md
     }
 
@@ -190,167 +264,98 @@ public enum MetadataExtractor {
         return url
     }
 
+    /// Shops often link a thumbnail; ask for a larger rendition where the URL pattern says how.
+    static func upgradeImage(_ url: URL) -> URL {
+        var s = url.absoluteString
+        if s.contains("i.pinimg.com/") { return upgradePinterestImage(url) }
+        if s.contains("cdn.shopify.com"), let r = s.range(of: "_(\\d{2,4}x\\d{0,4}|\\d{2,4}x|small|medium|compact|thumb)(?=\\.)", options: .regularExpression) {
+            s.replaceSubrange(r, with: "_1200x")
+            return URL(string: s) ?? url
+        }
+        return url
+    }
+
+    static func imageKey(_ url: URL) -> String {
+        var comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        comps?.query = nil
+        return comps?.url?.absoluteString.lowercased() ?? url.absoluteString.lowercased()
+    }
+
+    static func looksLikeLogo(_ url: URL) -> Bool {
+        let s = url.absoluteString.lowercased()
+        return s.contains("/logo") || s.contains("logo.") || s.contains("favicon") || s.hasSuffix(".svg") || s.contains("/og-default") || s.contains("placeholder")
+    }
+
     // MARK: Helpers
 
-    static func clean(_ s: String?) -> String? {
+    static func merged(_ a: ProductDetails?, _ b: ProductDetails?) -> ProductDetails? {
+        guard var x = a else { return b }
+        if let y = b { x.fillMissing(from: y) }
+        return x
+    }
+
+    static func firstMicrodata(_ page: PageSnapshot, _ key: String) -> String? {
+        page.microdata.lazy.compactMap { $0.value(key) }.first
+    }
+
+    static func firstMicrodataAll(_ page: PageSnapshot, _ key: String) -> [String] {
+        page.microdata.flatMap { $0.properties[key] ?? [] }
+    }
+
+    static func keywordList(_ page: PageSnapshot) -> [String] {
+        var out: [String] = []
+        if let kw = page.first("keywords", "news_keywords") {
+            out += kw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0.count < 40 }
+        }
+        out += (page.metaAll["article:tag"] ?? []) + (page.metaAll["video:tag"] ?? []) + (page.metaAll["og:video:tag"] ?? [])
+        return Array(out.prefix(20))
+    }
+
+    /// "Name | Shop", "Name - Shop", "Name – Shop.lv": drops the trailing segment that names the site.
+    static func stripSiteSuffix(_ title: String, siteName: String?, host: String?) -> String {
+        // The registrable name of the host: "en.zalando.de" → "zalando", "www.notino.co.uk" → "notino".
+        let labels = LinkClassifier.normalizedHost(host ?? "").lowercased().split(separator: ".").map(String.init)
+        var hostWord = labels.count >= 2 ? labels[labels.count - 2] : (labels.first ?? "")
+        if labels.count >= 3, ["co", "com", "org", "net", "gov", "ac"].contains(hostWord) { hostWord = labels[labels.count - 3] }
+        let site = siteName?.lowercased() ?? ""
+        for sep in [" | ", " – ", " — ", " - ", " :: ", " · "] {
+            guard let r = title.range(of: sep, options: .backwards) else { continue }
+            let tail = title[r.upperBound...].lowercased().trimmingCharacters(in: .whitespaces)
+            let head = String(title[..<r.lowerBound])
+            guard head.count >= 3 else { continue }
+            let tailCompact = tail.replacingOccurrences(of: " ", with: "")
+            if (!site.isEmpty && (tail == site || tail.contains(site) || site.contains(tail)))
+                || (!hostWord.isEmpty && hostWord.count >= 3 && tailCompact.contains(hostWord))
+                || tail.hasSuffix(".lv") || tail.hasSuffix(".com") || tail.hasSuffix(".de") || tail.hasSuffix(".co.uk") {
+                return stripSiteSuffix(head, siteName: siteName, host: host)
+            }
+        }
+        return title
+    }
+
+    /// Like `clean`, but keeps line breaks: the first line of a caption is its title.
+    static func cleanCaption(_ s: String?) -> String? {
         guard let s else { return nil }
-        let t = HTMLMetaParser.decodeEntities(s).trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = HTMLMetaParser.decodeEntities(s)
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: " *\\n *", with: "\n", options: .regularExpression)
+            .replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t
     }
 
-    /// First line of a caption, cut at a word boundary, without a trailing hashtag wall.
+    static func clean(_ s: String?) -> String? {
+        guard let s else { return nil }
+        let t = HTMLMetaParser.decodeEntities(s)
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    /// First line of a caption, cut at a word boundary, without a trailing hashtag wall. (1.x API)
     public static func shortTitle(_ caption: String) -> String {
-        var line = caption.components(separatedBy: .newlines).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? caption
-        line = line.trimmingCharacters(in: .whitespaces)
-        // Drop trailing hashtags: "Great idea #fyp #couple" → "Great idea"
-        var words = line.split(separator: " ").map(String.init)
-        while let last = words.last, last.hasPrefix("#"), words.count > 1 { words.removeLast() }
-        line = words.joined(separator: " ")
-        let limit = 80
-        guard line.count > limit else { return line }
-        let cut = String(line.prefix(limit))
-        if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) > 40 {
-            return String(cut[cut.startIndex..<space]) + "…"
-        }
-        return cut + "…"
-    }
-
-    static func resolve(_ s: String?, against base: URL) -> URL? {
-        guard var s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
-        if s.hasPrefix("//") { s = "https:" + s }
-        if let u = URL(string: s), u.scheme != nil { return u }
-        return URL(string: s, relativeTo: base)?.absoluteURL
-    }
-}
-
-// MARK: - JSON-LD
-
-/// The handful of schema.org fields that matter for a preview: Product (name, image, price) and VideoObject.
-struct JSONLD {
-    var name: String?
-    var description: String?
-    var image: String?
-    var author: String?
-    var price: String?
-    var currency: String?
-
-    static func scan(_ blocks: [String]) -> JSONLD {
-        var out = JSONLD()
-        for block in blocks {
-            guard let obj = try? JSONSerialization.jsonObject(with: Data(block.utf8), options: [.fragmentsAllowed]) else { continue }
-            visit(obj, into: &out, depth: 0)
-        }
-        return out
-    }
-
-    private static func visit(_ node: Any, into out: inout JSONLD, depth: Int) {
-        guard depth < 6 else { return }
-        if let arr = node as? [Any] {
-            for item in arr { visit(item, into: &out, depth: depth + 1) }
-            return
-        }
-        guard let dict = node as? [String: Any] else { return }
-        if let graph = dict["@graph"] { visit(graph, into: &out, depth: depth + 1) }
-
-        let types: [String] = {
-            if let t = dict["@type"] as? String { return [t] }
-            return dict["@type"] as? [String] ?? []
-        }()
-        let isProduct = types.contains(where: { $0 == "Product" || $0 == "ProductGroup" })
-        let isMedia = types.contains(where: { ["VideoObject", "Article", "NewsArticle", "Recipe", "Movie", "Place", "Restaurant", "Event"].contains($0) })
-        guard isProduct || isMedia else {
-            if let main = dict["mainEntity"] { visit(main, into: &out, depth: depth + 1) }
-            return
-        }
-        if out.name == nil { out.name = dict["name"] as? String ?? dict["headline"] as? String }
-        if out.description == nil { out.description = dict["description"] as? String }
-        if out.image == nil { out.image = imageString(dict["image"] ?? dict["thumbnailUrl"]) }
-        if out.author == nil {
-            if let a = dict["author"] as? [String: Any] { out.author = a["name"] as? String }
-            else if let a = dict["author"] as? String { out.author = a }
-            else if let b = dict["brand"] as? [String: Any] { out.author = b["name"] as? String }
-        }
-        if isProduct, out.price == nil, let offers = dict["offers"] {
-            readOffer(offers, into: &out)
-        }
-    }
-
-    private static func readOffer(_ node: Any, into out: inout JSONLD) {
-        if let arr = node as? [Any] {
-            for item in arr where out.price == nil { readOffer(item, into: &out) }
-            return
-        }
-        guard let offer = node as? [String: Any] else { return }
-        for key in ["price", "lowPrice", "highPrice"] {
-            if let v = offer[key] {
-                if let s = v as? String, !s.isEmpty { out.price = s; break }
-                if let n = v as? NSNumber { out.price = n.stringValue; break }
-            }
-        }
-        if out.price == nil, let spec = offer["priceSpecification"] { readOffer(spec, into: &out) }
-        if out.currency == nil { out.currency = offer["priceCurrency"] as? String }
-        if out.price == nil, let nested = offer["offers"] { readOffer(nested, into: &out) }
-    }
-
-    private static func imageString(_ node: Any?) -> String? {
-        if let s = node as? String { return s }
-        if let arr = node as? [Any] { return arr.lazy.compactMap { imageString($0) }.first }
-        if let d = node as? [String: Any] { return d["url"] as? String ?? d["contentUrl"] as? String }
-        return nil
-    }
-}
-
-// MARK: - Price
-
-public enum PriceText {
-    static let symbols: [String: String] = [
-        "EUR": "€", "USD": "$", "GBP": "£", "RUB": "₽", "RUR": "₽", "UAH": "₴", "PLN": "zł", "KZT": "₸",
-        "CHF": "CHF", "SEK": "kr", "NOK": "kr", "DKK": "kr", "CZK": "Kč", "TRY": "₺", "JPY": "¥", "CNY": "¥",
-        "BYN": "Br", "GEL": "₾", "AED": "AED", "ILS": "₪",
-    ]
-
-    /// "129.990" + "EUR" → "129,99 €".  "1299" + "RUB" → "1 299 ₽".  Unknown input is passed through untouched.
-    public static func format(amount raw: String, currency: String?) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let unit = currency.map { symbols[$0.uppercased()] ?? $0.uppercased() }
-        guard let value = parse(trimmed) else {
-            return [trimmed, unit].compactMap { $0 }.joined(separator: " ")
-        }
-        // Two decimals only when the price has cents.
-        let cents = Int((value * 100).rounded())
-        let whole = cents / 100
-        let frac = abs(cents % 100)
-        var digits = String(abs(whole))
-        var grouped = ""
-        while digits.count > 3 {
-            grouped = " " + String(digits.suffix(3)) + grouped
-            digits = String(digits.dropLast(3))
-        }
-        grouped = digits + grouped
-        var number = (whole < 0 ? "-" : "") + grouped
-        if frac != 0 { number += "," + (frac < 10 ? "0\(frac)" : "\(frac)") }
-        return [number, unit].compactMap { $0 }.joined(separator: " ")
-    }
-
-    /// Accepts "129.99", "129,99", "1 299,00", "1,299.00", "1.299,00".
-    static func parse(_ s: String) -> Double? {
-        var t = s.replacingOccurrences(of: "\u{00A0}", with: "").replacingOccurrences(of: " ", with: "")
-        let allowed = CharacterSet(charactersIn: "0123456789.,-")
-        guard !t.isEmpty, t.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
-        let lastDot = t.lastIndex(of: "."), lastComma = t.lastIndex(of: ",")
-        if let d = lastDot, let c = lastComma {
-            // The later separator is the decimal one.
-            if d > c { t = t.replacingOccurrences(of: ",", with: "") }
-            else { t = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
-        } else if lastComma != nil {
-            let parts = t.components(separatedBy: ",")
-            // "1,299" is a thousands separator, "129,99" a decimal comma.
-            if parts.count == 2 && parts[1].count == 3 && parts[0].count <= 3 { t = parts.joined() }
-            else { t = t.replacingOccurrences(of: ",", with: ".") }
-        } else if lastDot != nil {
-            let parts = t.components(separatedBy: ".")
-            if parts.count > 2 { t = parts.joined() }
-        }
-        return Double(t)
+        TextTools.shortCaptionTitle(caption, limit: 80)
     }
 }

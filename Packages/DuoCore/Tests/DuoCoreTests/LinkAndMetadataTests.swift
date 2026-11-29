@@ -1,6 +1,9 @@
 import XCTest
 @testable import DuoCore
 
+/// Prices use non-breaking spaces so that "1 299 RUB" never wraps; tests compare them with ordinary spaces.
+func plain(_ s: String?) -> String? { s?.replacingOccurrences(of: "\u{00A0}", with: " ") }
+
 final class LinkClassifierTests: XCTestCase {
 
     func testTikTokFullLinkDropsTracking() {
@@ -187,23 +190,26 @@ final class MetadataExtractorTests: XCTestCase {
         </head></html>
         """
         let md = MetadataExtractor.fromHTML(html, platform: .web, pageURL: URL(string: "https://www.ikea.com/de/de/p/billy/")!)
-        XCTAssertEqual(md.title, "BILLY Bücherregal, weiß, 80x28x202 cm")
-        XCTAssertEqual(md.priceText, "59,99 €")
+        XCTAssertEqual(md.fullTitle, "BILLY Bücherregal, weiß, 80x28x202 cm")
+        XCTAssertEqual(md.title, "Стеллаж IKEA BILLY")
+        XCTAssertEqual(plain(md.priceText), "59,99 €")
         XCTAssertEqual(md.imageURL?.absoluteString, "https://www.ikea.com/images/billy.jpg")
-        XCTAssertEqual(md.author, "IKEA")
+        XCTAssertEqual(md.product?.brand, "IKEA")
+        XCTAssertNil(md.author)
     }
 
     func testShopMetaPriceAndAggregateOffer() {
         let meta = """
         <meta property="og:title" content="Nike Tee"><meta property="product:price:amount" content="1299.00"><meta property="product:price:currency" content="RUB">
         """
-        XCTAssertEqual(MetadataExtractor.fromHTML(meta, platform: .web, pageURL: URL(string: "https://shop.example/p/1")!).priceText, "1 299 ₽")
+        XCTAssertEqual(plain(MetadataExtractor.fromHTML(meta, platform: .web, pageURL: URL(string: "https://shop.example/p/1")!).priceText), "1 299 ₽")
         let aggregate = """
         <script type="application/ld+json">[{"@type":["Product"],"name":"Wallet","offers":{"@type":"AggregateOffer","lowPrice":"24.50","highPrice":"31","priceCurrency":"USD"}}]</script>
         """
         let md = MetadataExtractor.fromHTML(aggregate, platform: .web, pageURL: URL(string: "https://www.etsy.com/listing/1")!)
         XCTAssertEqual(md.title, "Wallet")
-        XCTAssertEqual(md.priceText, "24,50 $")
+        // Several sellers, no way to tell which one is meant: an honest range, not the minimum.
+        XCTAssertEqual(plain(md.priceText), "24,50–31 $")
     }
 
     func testPagesWithoutPriceHaveNone() {
@@ -239,13 +245,13 @@ final class MetadataExtractorTests: XCTestCase {
     }
 
     func testPriceText() {
-        XCTAssertEqual(PriceText.format(amount: "129.990", currency: "EUR"), "129,99 €")
-        XCTAssertEqual(PriceText.format(amount: "1299", currency: "rub"), "1 299 ₽")
-        XCTAssertEqual(PriceText.format(amount: "1,299.00", currency: "USD"), "1 299 $")
-        XCTAssertEqual(PriceText.format(amount: "1.299,50", currency: "EUR"), "1 299,50 €")
-        XCTAssertEqual(PriceText.format(amount: "49,9", currency: nil), "49,90")
-        XCTAssertEqual(PriceText.format(amount: "12", currency: "XYZ"), "12 XYZ")
-        XCTAssertEqual(PriceText.format(amount: "от 500", currency: "RUB"), "от 500 ₽")
+        XCTAssertEqual(plain(PriceText.format(amount: "129.990", currency: "EUR")), "129,99 €")
+        XCTAssertEqual(plain(PriceText.format(amount: "1299", currency: "rub")), "1 299 ₽")
+        XCTAssertEqual(plain(PriceText.format(amount: "1,299.00", currency: "USD")), "1 299 $")
+        XCTAssertEqual(plain(PriceText.format(amount: "1.299,50", currency: "EUR")), "1 299,50 €")
+        XCTAssertEqual(plain(PriceText.format(amount: "49,9", currency: nil)), "49,90")
+        XCTAssertEqual(plain(PriceText.format(amount: "12", currency: "XYZ")), "12 XYZ")
+        XCTAssertEqual(plain(PriceText.format(amount: "от 500", currency: "RUB")), "от 500 ₽")
     }
 
     func testCategorySuggestions() {

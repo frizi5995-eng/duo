@@ -86,7 +86,7 @@ final class PipelineTests: XCTestCase {
                 .init(body: #"<meta property="og:title" content="Jacket"><meta property="og:image" content="https://static.zara.net/j.jpg"><meta property="product:price:amount" content="59.95"><meta property="product:price:currency" content="EUR">"#))
         let r = await MetadataPipeline(http: http).resolve(URL(string: "https://www.zara.com/item.html?utm_source=ig")!)
         XCTAssertEqual(r.metadata.title, "Jacket")
-        XCTAssertEqual(r.metadata.priceText, "59,95 €")
+        XCTAssertEqual(plain(r.metadata.priceText), "59,95 €")
         XCTAssertEqual(r.metadata.siteName, "zara.com")
         XCTAssertEqual(r.link.canonicalKey, "web:zara.com/item.html")
     }

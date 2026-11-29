@@ -1,0 +1,77 @@
+# DuoCore only: unit tests on Linux and macOS, optionally the extraction probe on real public links.
+# Fast feedback for development branches; the full app build, upgrade test and release stay in ios.yml.
+# Free: public repository, standard runners only.
+name: DuoCore
+
+on:
+  push:
+    branches: ["dev/**"]
+    paths: ["Packages/DuoCore/**", ".github/workflows/core.yml", "scripts/ci/probe*"]
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "Also measure extraction on real public links (this build vs. the previous release)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    name: "Linux · swift test"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift toolchain present?
+        id: swift
+        run: |
+          if command -v swift >/dev/null 2>&1; then swift --version; echo "have=true" >> "$GITHUB_OUTPUT"; else echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Install Swift (only if the image has none)
+        if: steps.swift.outputs.have != 'true'
+        uses: swift-actions/setup-swift@v2
+      - name: swift test
+        working-directory: Packages/DuoCore
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/report"
+          swift test 2>&1 | tee "$GITHUB_WORKSPACE/report/core-linux.log"
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### DuoCore on Linux"; echo '```'; grep -E "error:|failed|Executed|DUO-METRIC" report/core-linux.log | tail -n 120 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: core-linux-log, path: report/core-linux.log, retention-days: 10 }
+
+  macos:
+    name: "macOS · swift test"
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: swift test
+        working-directory: Packages/DuoCore
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/report"
+          swift test 2>&1 | tee "$GITHUB_WORKSPACE/report/core-macos.log"
+      - name: Probe real links (1.2 vs previous release)
+        if: ${{ inputs.probe }}
+        run: bash scripts/ci/probe.sh
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### DuoCore on macOS"; echo '```'; grep -E "error:|failed|Executed|DUO-METRIC" report/core-macos.log | tail -n 120 || true; echo '```';
+            [ -f report/probe-summary.md ] && cat report/probe-summary.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: core-macos-report, path: report/, retention-days: 10 }
