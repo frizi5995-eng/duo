@@ -1,0 +1,6 @@
+// Base build settings for Duo.
+//
+// Bundle identifier: STABLE on purpose. iOS keeps an app's data only while every update is installed with the
+// same bundle id (and the same Apple ID). Never change it after the first install — see docs/INSTALL_IPHONE.md.
+// The random suffix avoids collisions with App IDs registered by other Apple accounts.
+DUO_BUNDLE_ID = app.duo.personal.408r38

@@ -1,0 +1,85 @@
+# XcodeGen spec — generates Duo.xcodeproj (git-ignored). On a Mac: brew install xcodegen && xcodegen generate
+name: Duo
+options:
+  bundleIdPrefix: app.duo.personal.408r38   # the app id itself comes from DUO_BUNDLE_ID (Config/Base.xcconfig)
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: ru
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+packages:
+  DuoCore:
+    path: Packages/DuoCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""                    # set in Xcode → Signing & Capabilities (Personal Team) when building on a Mac
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Duo:
+    type: application
+    platform: iOS
+    sources:
+      - path: Duo
+    dependencies:
+      - package: DuoCore
+    info:
+      path: Duo/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Duo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleLocalizations: [ru, en]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.duo.personal.link
+            CFBundleTypeRole: Editor
+            CFBundleURLSchemes: [duo]
+        # Only two usage strings, both tied to an explicit user action:
+        NSPhotoLibraryAddUsageDescription: "Duo сохраняет в «Фото» только те картинки, которые вы сами выбрали сохранить из меню «Поделиться»."
+        NSCameraUsageDescription: "Камера нужна, чтобы сфотографировать желание или идею. Снимок остаётся только в Duo."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(DUO_BUNDLE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+  DuoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [DuoTests]
+    dependencies:
+      - target: Duo
+      - package: DuoCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  DuoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [DuoUITests]
+    dependencies:
+      - target: Duo
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Duo
+schemes:
+  Duo:
+    build:
+      targets:
+        Duo: all
+        DuoTests: [test]
+        DuoUITests: [test]
+    test:
+      targets: [DuoTests, DuoUITests]

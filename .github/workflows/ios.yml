@@ -1,0 +1,249 @@
+# Duo — real iOS build on GitHub-hosted runners. MANUAL ONLY (workflow_dispatch): nothing runs on push.
+#
+# Cost (private repo, GitHub Free): included compute = $12/month; macOS ≈ $0.062/min (≈190 min), Linux ≈ $0.006/min.
+#   Without a payment method GitHub blocks usage once the included amount is used — it never bills you.
+#   In a public repository standard runners are free.
+# Cost guards: manual trigger · one run at a time · per-step timeouts · cheap Linux job for the core tests ·
+#   optional macOS stages via inputs · device build skipped if the simulator build failed.
+name: iOS build (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: "Run the macOS (Xcode 27) job. Off = only the cheap Linux core tests."
+        type: boolean
+        default: true
+      ui_tests:
+        description: "Run UI tests + screenshots in the iOS Simulator"
+        type: boolean
+        default: true
+      live_network:
+        description: "UI tests also save real TikTok / Instagram / YouTube / Pinterest links (needs internet from the runner)"
+        type: boolean
+        default: true
+      device_build:
+        description: "Build iPhoneOS Release + package unsigned IPA"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # explicit bash ⇒ -eo pipefail, so `cmd | tee log` keeps cmd's exit code
+
+jobs:
+  core-linux:
+    name: "Linux · DuoCore swift test"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift toolchain present?
+        id: swift
+        run: |
+          if command -v swift >/dev/null 2>&1; then swift --version; echo "have=true" >> "$GITHUB_OUTPUT"; else echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Install Swift (only if the image has none)
+        if: steps.swift.outputs.have != 'true'
+        uses: swift-actions/setup-swift@v2
+      - name: swift test
+        working-directory: Packages/DuoCore
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/report"
+          swift test 2>&1 | tee "$GITHUB_WORKSPACE/report/core-linux.log"
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### DuoCore on Linux"; echo '```'; grep -E "Executed|error:|failed|passed" report/core-linux.log | tail -n 60 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: core-linux-log, path: report/core-linux.log, retention-days: 10 }
+
+  ios:
+    name: "macOS · Xcode 27 · project → simulator build/tests → iPhoneOS Release → IPA"
+    if: ${{ inputs.macos }}
+    runs-on: xcode-27            # GitHub-hosted, Apple Silicon, macOS 27 + Xcode 27.x (standard runner)
+    timeout-minutes: 75
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      PROJECT: Duo.xcodeproj
+      SCHEME: Duo
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          mkdir -p report/screenshots logs
+          { echo "## Toolchain"; echo '```'; sw_vers; xcodebuild -version; echo "iphoneos SDK: $(xcrun --sdk iphoneos --show-sdk-version)"; swift --version 2>&1 | head -n 2; echo '```'; } | tee report/toolchain.md
+
+      - name: Install XcodeGen
+        run: brew install xcodegen && xcodegen --version
+
+      - name: Generate Xcode project (XcodeGen)
+        run: xcodegen generate 2>&1 | tee logs/xcodegen.log
+
+      - name: DuoCore — swift test (macOS)
+        id: core
+        continue-on-error: true
+        timeout-minutes: 15
+        working-directory: Packages/DuoCore
+        run: swift test 2>&1 | tee "$GITHUB_WORKSPACE/logs/core-macos.log"
+
+      - name: Pick iPhone simulator (iPhone 14 if the runtime supports it)
+        id: sim
+        run: |
+          xcrun simctl list devicetypes | grep -i "iphone" | head -n 40 > logs/devicetypes.txt || true
+          python3 scripts/ci/pick-simulator.py "$(xcrun --sdk iphonesimulator --show-sdk-version)" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build app + tests for iOS Simulator
+        id: simbuild
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-sim \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee logs/sim-build.log
+
+      - name: Boot the simulator
+        if: ${{ steps.simbuild.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false || true
+          xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b | tail -n 3
+
+      - name: Unit tests in iOS Simulator
+        id: unittests
+        if: ${{ steps.simbuild.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-sim \
+            -only-testing:DuoTests -parallel-testing-enabled NO \
+            -resultBundlePath report/UnitTests.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/unit-tests.log
+
+      - name: UI tests + screenshots in iOS Simulator
+        id: uitests
+        if: ${{ inputs.ui_tests && steps.simbuild.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 35
+        env:
+          # xcodebuild forwards TEST_RUNNER_* variables to the test process (without the prefix).
+          TEST_RUNNER_DUO_SHOT_DIR: ${{ github.workspace }}/report/screenshots
+          TEST_RUNNER_DUO_LIVE_NETWORK: ${{ inputs.live_network && '1' || '0' }}
+        run: |
+          run_ui_tests() {
+            rm -rf report/UITests.xcresult
+            xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+              -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-sim \
+              -only-testing:DuoUITests -parallel-testing-enabled NO \
+              -retry-tests-on-failure -test-iterations 2 \
+              -resultBundlePath report/UITests.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/ui-tests.log
+          }
+          if run_ui_tests; then exit 0; fi
+          if grep -qE "Failed to install or launch the test runner|Invalid device state" logs/ui-tests.log; then
+            echo "::warning::The simulator was in an invalid state — restarting it and running the UI tests once more."
+            cp logs/ui-tests.log logs/ui-tests-first-attempt.log
+            xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || true
+            xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
+            xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b | tail -n 3
+            run_ui_tests
+          else
+            exit 1
+          fi
+
+      - name: Export screenshots attached to the UI test results
+        if: ${{ always() && steps.uitests.outcome != 'skipped' }}
+        continue-on-error: true
+        run: |
+          if [[ -d report/UITests.xcresult ]]; then
+            mkdir -p report/attachments
+            xcrun xcresulttool export attachments --path report/UITests.xcresult --output-path report/attachments 2>&1 | tail -n 5 || true
+            python3 scripts/ci/collect-screenshots.py report/attachments report/screenshots || true
+            xcrun xcresulttool get test-results summary --path report/UITests.xcresult > report/ui-tests-summary.json 2>/dev/null || true
+          fi
+          ls -la report/screenshots || true
+          mkdir -p report/crashes
+          cp ~/Library/Logs/DiagnosticReports/*Duo* report/crashes/ 2>/dev/null || true
+          rmdir report/crashes 2>/dev/null || true
+          rm -rf report/attachments report/UITests.xcresult report/UnitTests.xcresult
+
+      - name: Build iPhoneOS Release (arm64, no code signing)
+        id: devbuild
+        if: ${{ inputs.device_build && steps.simbuild.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          xcodebuild build -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -destination "generic/platform=iOS" -derivedDataPath dd-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee logs/device-build.log
+
+      - name: Package Payload/Duo.app → Duo-unsigned.ipa and verify it
+        id: ipa
+        if: ${{ steps.devbuild.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          APP=dd-device/Build/Products/Release-iphoneos/Duo.app
+          rm -rf ipa && mkdir -p ipa/Payload && cp -R "$APP" ipa/Payload/
+          (cd ipa && zip -qry ../Duo-unsigned.ipa Payload)
+          bash scripts/ci/verify-ipa.sh Duo-unsigned.ipa 2>&1 | tee report/ipa-verification.md
+          shasum -a 256 Duo-unsigned.ipa | tee Duo-unsigned.ipa.sha256
+
+      - name: Build report
+        if: always()
+        env:
+          CORE: ${{ steps.core.outcome }}
+          SIMBUILD: ${{ steps.simbuild.outcome }}
+          UNITTESTS: ${{ steps.unittests.outcome }}
+          UITESTS: ${{ steps.uitests.outcome }}
+          DEVBUILD: ${{ steps.devbuild.outcome }}
+          IPA: ${{ steps.ipa.outcome }}
+          SIMNAME: ${{ steps.sim.outputs.name }}
+        run: |
+          bash scripts/ci/build-report.sh > report/SUMMARY.md || true
+          cat report/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+          gzip -kf logs/*.log 2>/dev/null || true
+          mkdir -p report/logs && cp logs/*.gz logs/*.txt report/logs/ 2>/dev/null || true
+
+      - name: Upload build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-report
+          path: report/
+          retention-days: 10
+
+      - name: Upload unsigned IPA
+        if: ${{ steps.ipa.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duo-unsigned-ipa
+          path: |
+            Duo-unsigned.ipa
+            Duo-unsigned.ipa.sha256
+          retention-days: 10
+          compression-level: 0     # an .ipa is already a zip
+
+      - name: Fail the job if any stage failed (no silent green)
+        if: always()
+        run: |
+          fail=0
+          for s in "core:${{ steps.core.outcome }}" "simulator build:${{ steps.simbuild.outcome }}" "unit tests:${{ steps.unittests.outcome }}" "ui tests:${{ steps.uitests.outcome }}" "device build:${{ steps.devbuild.outcome }}" "ipa:${{ steps.ipa.outcome }}"; do
+            name="${s%%:*}"; res="${s##*:}"
+            echo "$name → ${res:-not run}"
+            if [[ "$res" == "failure" ]]; then fail=1; fi
+          done
+          if [[ "${{ steps.unittests.outcome }}" != "success" ]]; then fail=1; fi
+          if [[ "${{ inputs.ui_tests }}" == "true" && "${{ steps.uitests.outcome }}" != "success" ]]; then fail=1; fi
+          if [[ "${{ inputs.device_build }}" == "true" && "${{ steps.ipa.outcome }}" != "success" ]]; then fail=1; fi
+          exit $fail

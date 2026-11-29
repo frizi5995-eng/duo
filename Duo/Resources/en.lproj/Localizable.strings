@@ -1,0 +1,205 @@
+/* Duo — English. Russian is the development language: keys are the Russian strings used in code.
+   Check for gaps with:  python scripts/list-strings.py --missing */
+
+/* Sections */
+"Тренды" = "Trends";
+"Идеи" = "Ideas";
+"Настройки" = "Settings";
+"Добавить" = "Add";
+"Поиск" = "Search";
+"Все" = "All";
+"Готово" = "Done";
+"Отмена" = "Cancel";
+"Сохранить" = "Save";
+"Удалить" = "Delete";
+"Закрыть" = "Close";
+"Изменить" = "Edit";
+"Открыть" = "Open";
+"Показать" = "Show";
+"Название" = "Title";
+"Описание" = "Description";
+"Ссылка" = "Link";
+"Нет" = "None";
+"Понятно" = "OK";
+"Без названия" = "Untitled";
+"Ничего не найдено" = "Nothing found";
+"Не удалось открыть хранилище" = "The library could not be opened";
+"Данные на диске не тронуты, но в этом запуске не видны. Перезапустите приложение; если не поможет — восстановите резервную копию." = "Your data on disk was not touched, but it is not visible in this session. Restart the app; if that does not help, restore a backup.";
+
+/* Quick add */
+"Ссылка или название" = "Link or name";
+"Очистить" = "Clear";
+"Раздел" = "Section";
+"Чьё желание" = "Whose wish";
+"Тренд сохраняется по ссылке на видео. Для названия без ссылки выберите Wishlist или Идеи." = "A trend is saved from a video link. For a name without a link choose Wishlist or Ideas.";
+"Уже сохранено" = "Already saved";
+"Этот тренд уже сохранён" = "This trend is already saved";
+
+/* Collections */
+"Коллекции" = "Collections";
+"Новая коллекция" = "New collection";
+"Переименовать" = "Rename";
+"Переименовать коллекцию" = "Rename collection";
+"Удалить коллекцию" = "Delete collection";
+"Коллекция с таким названием уже есть" = "A collection with this name already exists";
+"Коллекции объединяют тренды и идеи: например, «Италия 2026» или «Зима»." = "Collections group trends and ideas — for example “Italy 2026” or “Winter”.";
+"Выбрать" = "Choose";
+
+/* Trends */
+"Не снято" = "To film";
+"Снято" = "Filmed";
+"Измените запрос или фильтр." = "Try another search or filter.";
+"Здесь будут тренды" = "Trends will appear here";
+"Скопируйте ссылку в TikTok, Instagram, Pinterest или YouTube и нажмите «+»." = "Copy a link in TikTok, Instagram, Pinterest or YouTube and tap “+”.";
+"Добавить тренд" = "Add a trend";
+"Вернуть в «Не снято»" = "Move back to “To film”";
+"Отметить как снятый" = "Mark as filmed";
+"Открыть оригинал" = "Open original";
+"Тренд удалён" = "Trend deleted";
+"Обновить данные" = "Refresh details";
+"Удалить этот тренд?" = "Delete this trend?";
+"Превью загрузится при подключении" = "The preview loads once you are online";
+"Публикация недоступна: она удалена или скрыта автором." = "This post is unavailable: it was deleted or hidden by its author.";
+"Суть" = "The idea";
+"Описание получить не удалось. Его можно добавить вручную через «Изменить»." = "No description could be fetched. You can add one yourself via “Edit”.";
+"Описание появится, когда будет интернет. Его можно добавить и вручную через «Изменить»." = "The description will appear once you are online. You can also add one yourself via “Edit”.";
+"Объяснение составлено ИИ по подписи и обложке" = "Explanation written by AI from the caption and cover";
+"Объяснить с помощью ИИ" = "Explain with AI";
+"Заметка" = "Note";
+"Личная заметка" = "Private note";
+"Мы это сняли" = "We filmed it";
+"Убрать вложение" = "Remove attachment";
+"Прикрепить наше фото или видео" = "Attach our photo or video";
+"Пока нечего анализировать: нет ни подписи, ни обложки." = "Nothing to analyse yet: there is neither a caption nor a cover.";
+"По подписи и обложке нельзя уверенно понять суть — объяснение не добавлено." = "The caption and cover are not enough to tell what this is about — no explanation was added.";
+"О чём этот тренд" = "What this trend is about";
+"Обложка" = "Cover";
+"Выбрать из фото" = "Choose from Photos";
+"Категории" = "Categories";
+
+/* Categories */
+"Пара" = "Couple";
+"Путешествия" = "Travel";
+"Смешное" = "Funny";
+"Танец" = "Dance";
+"Еда" = "Food";
+"Стиль" = "Style";
+"Красота" = "Beauty";
+"Дом" = "Home";
+"Спорт" = "Fitness";
+"Питомцы" = "Pets";
+"Фотоидея" = "Photo idea";
+"Монтаж" = "Editing";
+"Челлендж" = "Challenge";
+"Своими руками" = "DIY";
+
+/* Wishlist */
+"Её" = "Hers";
+"Мои" = "Mine";
+"Наши" = "Ours";
+"Её wishlist" = "Her wishlist";
+"Мой wishlist" = "My wishlist";
+"Наш wishlist" = "Our wishlist";
+"Хочет" = "Wanted";
+"Куплено" = "Bought";
+"Подарено" = "Gifted";
+"Из фото" = "From Photos";
+"Снять на камеру" = "Take a photo";
+"Здесь будут желания" = "Wishes will appear here";
+"Добавьте желание ссылкой из магазина, фотографией или просто названием." = "Add a wish with a shop link, a photo, or just a name.";
+"В этом списке пока нет подходящих желаний." = "No matching wishes in this list yet.";
+"Желание удалено" = "Wish deleted";
+"Добавить фото" = "Add photo";
+"Заменить фото" = "Replace photo";
+"Цена" = "Price";
+"Размер, цвет" = "Size, colour";
+"Открыть в магазине" = "Open in shop";
+"Заполнить по ссылке" = "Fill in from link";
+"Статус" = "Status";
+"Приоритет" = "Priority";
+"Обычный" = "Normal";
+"Высокий" = "High";
+"Мечта" = "Dream";
+"Заметка, статус и приоритет остаются только у вас: в экспорт они не попадают." = "The note, status and priority stay with you: they are never exported.";
+"Удалить желание" = "Delete wish";
+"Новое желание" = "New wish";
+"Удалить это желание?" = "Delete this wish?";
+
+/* Wishlist export */
+"Поделиться списком" = "Share list";
+"Поделиться" = "Share";
+"Формат" = "Format";
+"Картинка" = "Image";
+"Текст" = "Text";
+"Предпросмотр" = "Preview";
+"Что отправить" = "What to send";
+"Снять все" = "Deselect all";
+"Выбрать все" = "Select all";
+"Ничего не выбрано" = "Nothing selected";
+"Личные заметки, статусы покупки и приоритеты в экспорт не попадают." = "Private notes, purchase statuses and priorities are never exported.";
+
+/* Ideas */
+"Хотим" = "To do";
+"Сделано" = "Done";
+"Случайная идея" = "Random idea";
+"Здесь будут идеи" = "Ideas will appear here";
+"Место, фильм, ресторан, поездка — всё, что хочется сделать вместе." = "A place, a film, a restaurant, a trip — anything you want to do together.";
+"В этом списке пока нет подходящих идей." = "No matching ideas in this list yet.";
+"Вернуть в список" = "Move back to the list";
+"Отметить выполненной" = "Mark as done";
+"Ещё одну" = "Another one";
+"Идея удалена" = "Idea deleted";
+"Открыть ссылку" = "Open link";
+"Удалить идею" = "Delete idea";
+"Новая идея" = "New idea";
+"Удалить эту идею?" = "Delete this idea?";
+
+/* Settings */
+"Быстрое сохранение" = "Quick save";
+"Сохранять прямо из TikTok, Instagram и Safari" = "Save straight from TikTok, Instagram and Safari";
+"1. В приложении «Команды» создайте команду с действием «Сохранить в Duo».\n2. В её настройках включите «На странице экспорта».\n3. В любом приложении нажмите «Поделиться» и выберите эту команду." = "1. In the Shortcuts app create a shortcut with the “Save to Duo” action.\n2. In its details turn on “Show in Share Sheet”.\n3. In any app tap Share and choose that shortcut.";
+"Открыть «Команды»" = "Open Shortcuts";
+"Внутри Duo достаточно скопировать ссылку и нажать «+» → «Вставить»." = "Inside Duo just copy a link and tap “+” → “Paste”.";
+"Резервная копия" = "Backup";
+"Создать резервную копию" = "Create a backup";
+"Восстановить из копии" = "Restore from a backup";
+"Последняя копия: %@. В файле — все записи, фото и видео. Сохраните его в «Файлы» или iCloud Drive: при удалении приложения данные с iPhone стираются." = "Last backup: %@. The file holds every record, photo and video. Keep it in Files or iCloud Drive: deleting the app erases its data from the iPhone.";
+"В файле — все записи, фото и видео. Сохраните его в «Файлы» или iCloud Drive: при удалении приложения данные с iPhone стираются." = "The file holds every record, photo and video. Keep it in Files or iCloud Drive: deleting the app erases its data from the iPhone.";
+"Не удалось создать копию: %@" = "The backup could not be created: %@";
+"В копии нет ничего нового: всё уже есть в приложении." = "Nothing new in this backup: everything is already in the app.";
+"Восстановлено: тренды — %lld, желания — %lld, идеи — %lld." = "Restored: trends — %lld, wishes — %lld, ideas — %lld.";
+"Это не файл резервной копии Duo." = "This is not a Duo backup file.";
+"Копия создана более новой версией Duo. Обновите приложение." = "This backup was made by a newer version of Duo. Update the app.";
+"Файл копии повреждён." = "The backup file is damaged.";
+"Не удалось прочитать файл: %@" = "The file could not be read: %@";
+"Объяснение с ИИ" = "AI explanations";
+"Ключ сохранён в Связке ключей" = "Key stored in the Keychain";
+"Объяснять новые тренды автоматически" = "Explain new trends automatically";
+"Модель" = "Model";
+"Ключ Claude API (sk-ant-…)" = "Claude API key (sk-ant-…)";
+"Проверить и сохранить" = "Check and save";
+"Без ключа всё работает как обычно. С ключом Duo один раз отправляет в Claude подпись и обложку нового тренда и сохраняет короткое объяснение. Ключ хранится только на этом iPhone; запросы оплачиваются с вашего аккаунта Anthropic." = "Everything works without a key. With one, Duo sends the caption and cover of each new trend to Claude once and keeps a short explanation. The key is stored only on this iPhone; requests are billed to your Anthropic account.";
+"Ключ работает." = "The key works.";
+"Версия" = "Version";
+"Duo хранит всё только на этом iPhone: без аккаунта, без сервера и без сбора данных." = "Duo keeps everything on this iPhone only: no account, no server, no data collection.";
+
+/* AI errors */
+"Нет соединения с интернетом." = "No internet connection.";
+"Сервис ответил ошибкой. Попробуйте позже." = "The service returned an error. Try again later.";
+"Ключ API не подходит. Проверьте его в настройках." = "The API key was not accepted. Check it in Settings.";
+"На счёте API закончились средства." = "The API account has run out of credit.";
+"Эта модель недоступна для вашего ключа." = "This model is not available for your key.";
+"Слишком много запросов. Попробуйте чуть позже." = "Too many requests. Try again in a moment.";
+"Сервис перегружен. Попробуйте позже." = "The service is overloaded. Try again later.";
+"Модель отказалась анализировать эту публикацию." = "The model declined to analyse this post.";
+"Не удалось прочитать ответ модели." = "The model’s answer could not be read.";
+
+/* Shortcuts action */
+"Сохранить в Duo" = "Save to Duo";
+"Сохраняет ссылку в Duo. Раздел выбирается автоматически: видео — в тренды, товары — в wishlist, остальное — в идеи." = "Saves a link to Duo. The section is chosen automatically: videos go to Trends, products to Wishlist, everything else to Ideas.";
+"Сохранить ссылку" = "Save link";
+"В тексте нет ссылки." = "There is no link in the text.";
+"Уже сохранено в Duo." = "Already saved in Duo.";
+"Сохранено в тренды." = "Saved to Trends.";
+"Сохранено в wishlist." = "Saved to Wishlist.";
+"Сохранено в идеи." = "Saved to Ideas.";
