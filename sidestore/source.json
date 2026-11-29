@@ -1,0 +1,42 @@
+{
+  "apps": [
+    {
+      "name": "Duo",
+      "bundleIdentifier": "app.duo.personal.408r38",
+      "developerName": "Duo",
+      "subtitle": "Тренды, wishlist и идеи для двоих",
+      "localizedDescription": "Сохраняйте тренды из TikTok, Instagram, Pinterest и YouTube, ведите wishlist и копите идеи. Всё хранится только на iPhone.",
+      "iconURL": "https://raw.githubusercontent.com/frizi5995-eng/duo/main/Duo/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#CC5D3B",
+      "category": "lifestyle",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-11-29T18:56:11Z",
+          "localizedDescription": "- Модуль ИИ полностью удалён: нет ключей API, нет обращений к сторонним сервисам, кроме загрузки превью по ссылкам.\n  Если в 1.0.0 был сохранён ключ, при первом запуске он удаляется из Связки ключей.\n- Перед первым запуском новой версии база данных автоматически копируется на телефоне (хранятся пять последних копий).\n- Если базу не удаётся открыть, приложение показывает экран восстановления и ничего не удаляет и не перезаписывает.\n- Имя на первой вкладке Wishlist задаётся в настройках («Её имя») и сохраняется в резервной копии.\n- Обновления приходят через источник SideStore.\n- Все данные версии 1.0.0 сохраняются при обновлении: это проверяет автоматический тест обновления.",
+          "downloadURL": "https://github.com/frizi5995-eng/duo/releases/download/v1.1.0/Duo.ipa",
+          "size": 1003973,
+          "sha256": "b87bff54a80176a7ca642ba7672ce655d807004a013438109084961e3efa3d49",
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "Камера нужна, чтобы сфотографировать желание или идею. Снимок остаётся только в Duo.",
+          "NSPhotoLibraryAddUsageDescription": "Duo сохраняет в «Фото» только те картинки, которые вы сами выбрали сохранить из меню «Поделиться»."
+        }
+      }
+    }
+  ],
+  "news": [],
+  "name": "Duo",
+  "identifier": "app.duo.personal.408r38.source",
+  "subtitle": "Тренды, wishlist и идеи для двоих",
+  "description": "Источник обновлений Duo. Добавьте его в SideStore, чтобы получать новые версии одним нажатием.",
+  "iconURL": "https://raw.githubusercontent.com/frizi5995-eng/duo/main/Duo/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/frizi5995-eng/duo",
+  "tintColor": "#CC5D3B"
+}
