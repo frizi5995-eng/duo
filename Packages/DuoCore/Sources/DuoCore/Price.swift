@@ -61,7 +61,7 @@ public enum PriceText {
     public static func format(amount raw: String, currency: String?) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         // Words around the number ("от 500", "from 20") are the shop's own wording: keep it.
-        guard !trimmed.contains(where: \.isLetter), let value = PriceParser.number(trimmed) else {
+        guard !trimmed.contains(where: \.isLetter), let value = PriceParser.machine(trimmed) else {
             let unit = currency.map { symbols[$0.uppercased()] ?? $0.uppercased() }
             return [trimmed, unit].compactMap { $0 }.joined(separator: " ")
         }
@@ -119,6 +119,14 @@ public enum PriceParser {
         return v
     }
 
+    /// A value from structured data (schema.org, meta tags): "129.990" is 129.99 there, never 129 990.
+    /// Anything that is not a plain machine number goes through the human-text parser.
+    public static func machine(_ raw: String) -> Double? {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.range(of: "^-?[0-9]+(\\.[0-9]+)?$", options: .regularExpression) != nil, let v = Double(t), v.isFinite { return v }
+        return number(t)
+    }
+
     /// Currency written next to a price ("€", "EUR", "руб.") → ISO code.
     public static func currency(in text: String) -> String? {
         let lower = text.lowercased()
@@ -132,7 +140,7 @@ public enum PriceParser {
     /// Amount from any JSON value ("49.90", 49.9, "49,90 €").
     static func amount(_ value: Any?) -> Double? {
         if let n = value as? NSNumber, !(value is Bool) { return plausible(n.doubleValue) }
-        if let s = value as? String { return number(s).flatMap(plausible) }
+        if let s = value as? String { return machine(s).flatMap(plausible) }
         return nil
     }
 

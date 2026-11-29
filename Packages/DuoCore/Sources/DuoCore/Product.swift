@@ -130,9 +130,11 @@ enum ProductExtractor {
         if products.count > 1 {
             for u in pageURLs {
                 let key = OfferSelector.urlKey(u.absoluteString, relativeTo: u)
+                // The variant's own URL, or (Shopify, many shops) the URL of its offer.
                 selected = products.first { p in
-                    let raw = (p["url"] as? String) ?? (p["@id"] as? String)
-                    return raw.map { OfferSelector.urlKey($0, relativeTo: u) == key } ?? false
+                    var raws = [(p["url"] as? String), (p["@id"] as? String)].compactMap { $0 }
+                    raws += JSONLD.list(p["offers"]).compactMap { ($0 as? [String: Any])?["url"] as? String }
+                    return raws.contains { OfferSelector.urlKey($0, relativeTo: u) == key }
                 }
                 if selected != nil { break }
                 if let q = u.query?.lowercased(), !q.isEmpty {
@@ -178,15 +180,15 @@ enum ProductExtractor {
         for item in product.items("offers") {
             var o = OfferSelector.Offer()
             o.currency = item.value("priceCurrency")
-            o.amount = item.value("price").flatMap { PriceParser.number($0) }.flatMap(PriceParser.plausible)
-            o.low = item.value("lowPrice").flatMap { PriceParser.number($0) }
-            o.high = item.value("highPrice").flatMap { PriceParser.number($0) }
+            o.amount = item.value("price").flatMap { PriceParser.machine($0) }.flatMap(PriceParser.plausible)
+            o.low = item.value("lowPrice").flatMap { PriceParser.machine($0) }
+            o.high = item.value("highPrice").flatMap { PriceParser.machine($0) }
             o.url = item.value("url")
             o.inStock = OfferSelector.availability(item.value("availability"))
             if o.currency == nil, let raw = item.value("price") { o.currency = PriceParser.currency(in: raw) }
             if o.amount != nil || o.low != nil { offers.append(o) }
         }
-        if offers.isEmpty, let raw = product.value("price"), let v = PriceParser.number(raw).flatMap(PriceParser.plausible) {
+        if offers.isEmpty, let raw = product.value("price"), let v = PriceParser.machine(raw).flatMap(PriceParser.plausible) {
             offers.append(OfferSelector.Offer(amount: v, currency: product.value("priceCurrency") ?? PriceParser.currency(in: raw)))
         }
         d.price = OfferSelector.choose(offers, pageURLs: [page.url] + (page.canonical.map { [$0] } ?? []))
@@ -201,9 +203,9 @@ enum ProductExtractor {
         var d = ProductDetails()
         d.brand = page.first("product:brand", "og:brand", "brand")
         let currency = page.first("product:price:currency", "og:price:currency", "product:sale_price:currency")
-        let sale = page.first("product:sale_price:amount").flatMap(PriceParser.number).flatMap(PriceParser.plausible)
-        let main = page.first("product:price:amount", "og:price:amount", "product:price").flatMap(PriceParser.number).flatMap(PriceParser.plausible)
-        let original = page.first("product:original_price:amount", "og:original_price:amount").flatMap(PriceParser.number).flatMap(PriceParser.plausible)
+        let sale = page.first("product:sale_price:amount").flatMap(PriceParser.machine).flatMap(PriceParser.plausible)
+        let main = page.first("product:price:amount", "og:price:amount", "product:price").flatMap(PriceParser.machine).flatMap(PriceParser.plausible)
+        let original = page.first("product:original_price:amount", "og:original_price:amount").flatMap(PriceParser.machine).flatMap(PriceParser.plausible)
         if let current = sale ?? main {
             let regular = sale != nil ? (main ?? original) : original
             d.price = PriceInfo(amount: current, regular: regular, currency: currency).normalized
@@ -221,7 +223,7 @@ enum ProductExtractor {
     static func fromRDFa(_ page: PageSnapshot) -> ProductDetails {
         var d = ProductDetails()
         let r = page.rdfa
-        if let raw = r["schema:price"] ?? r["price"] ?? r["og:price:amount"], let v = PriceParser.number(raw).flatMap(PriceParser.plausible) {
+        if let raw = r["schema:price"] ?? r["price"] ?? r["og:price:amount"], let v = PriceParser.machine(raw).flatMap(PriceParser.plausible) {
             d.price = PriceInfo(amount: v, currency: r["schema:pricecurrency"] ?? r["pricecurrency"] ?? PriceParser.currency(in: raw))
         }
         d.name = r["schema:name"]
@@ -253,7 +255,7 @@ enum ProductExtractor {
         let wanted = URLComponents(url: pageURL, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "variant" })?.value
         func cents(_ v: Any?) -> Double? {
             if let n = v as? NSNumber { return PriceParser.plausible(n.doubleValue / 100) }
-            if let s = v as? String { return PriceParser.number(s).map { $0 / 100 }.flatMap(PriceParser.plausible) }
+            if let s = v as? String { return PriceParser.machine(s).map { $0 / 100 }.flatMap(PriceParser.plausible) }
             return nil
         }
         let pick = wanted.flatMap { w in variants.first { String(describing: $0["id"] ?? "") == w } } ?? (variants.count == 1 ? variants.first : nil)

@@ -25,7 +25,7 @@ public enum Classifier {
     // MARK: Lexicon (ru · en · lv · it)
 
     static func kw(_ words: String, _ kind: Keyword.Kind = .word, _ weight: Double = 1) -> [Keyword] {
-        words.split(separator: ",").map { Keyword(text: $0.trimmingCharacters(in: .whitespaces).lowercased(), kind: $0.contains(" ") ? .phrase : kind, weight: weight) }
+        words.split(separator: ",").map { Keyword(text: $0.trimmingCharacters(in: .whitespaces).lowercased(), kind: $0.trimmingCharacters(in: .whitespaces).contains(" ") ? .phrase : kind, weight: weight) }
     }
 
     static let themes: [ThemeTag: [Keyword]] = [
