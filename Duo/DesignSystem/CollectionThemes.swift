@@ -218,6 +218,7 @@ struct ThemePickerSheet: View {
                             }
                             .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("theme-\(theme.rawValue)")
                     }
                 } footer: {

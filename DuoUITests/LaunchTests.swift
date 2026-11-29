@@ -328,7 +328,10 @@ final class ThemeTests: DuoUITestCase {
         sleep(1)
         shot("52-theme-picker-\(suffix)", app: app)
         // The picker opens at half height; the last themes are below.
-        el("theme-neutral").swipeUp()
+        for _ in 0..<3 where !el("theme-autumn").isHittable {
+            el("theme-neutral").exists ? el("theme-neutral").swipeUp() : app.swipeUp()
+            sleep(1)
+        }
         waitFor(el("theme-autumn"), "autumn theme in the picker").tap()
         app.buttons["Италия 2026"].tap()
         waitFor(app.staticTexts["Паста по рецепту из Рима"], "italy collection")
