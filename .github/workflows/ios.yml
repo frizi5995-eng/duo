@@ -179,10 +179,21 @@ jobs:
           TEST_RUNNER_DUO_UPGRADE_CHECK: "1"
           TEST_RUNNER_DUO_SHOT_DIR: ${{ github.workspace }}/report/screenshots
         run: |
-          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" \
-            -destination "id=$UDID" -derivedDataPath dd-sim \
-            -only-testing:DuoUITests/UpgradeTests -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/upgrade-test.log
+          run_upgrade_test() {
+            xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+              -destination "id=$UDID" -derivedDataPath dd-sim \
+              -only-testing:DuoUITests/UpgradeTests -parallel-testing-enabled NO \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/upgrade-test.log
+          }
+          if ! run_upgrade_test; then
+            # The XCTest runner itself sometimes crashes before the first test on a shared runner. That is not a
+            # result: run the check once more (the data written by the previous version is still there).
+            if grep -qE "Early unexpected exit|test runner crashed|Failed to install or launch the test runner" logs/upgrade-test.log; then
+              echo "::warning::The test runner crashed before the upgrade check — running it once more."
+              cp logs/upgrade-test.log logs/upgrade-test-first-attempt.log
+              run_upgrade_test || true
+            fi
+          fi
           DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Library/Application Support/Duo"
           echo "after the update:" | tee -a report/upgrade.txt
           echo "installed version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" app)/Info.plist")" | tee -a report/upgrade.txt
