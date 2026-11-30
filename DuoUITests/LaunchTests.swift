@@ -52,6 +52,28 @@ class DuoUITestCase: XCTestCase {
         waitFor(el("quickadd-save"), "save button").tap()
     }
 
+    /// Taps a filter chip, scrolling the chip row sideways first when the chip is outside the screen.
+    func tapChip(_ name: String, in application: XCUIApplication? = nil) {
+        revealChip(name, in: application).tap()
+    }
+
+    @discardableResult
+    func revealChip(_ name: String, in application: XCUIApplication? = nil) -> XCUIElement {
+        let a = application ?? app!
+        let chip = a.buttons[name].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 10), "chip \(name) not found")
+        let width = a.windows.firstMatch.frame.width
+        var tries = 0
+        while !chip.isHittable && tries < 8 {
+            let y = chip.frame.midY
+            let start = a.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: width * 0.5, dy: y))
+            let dx: CGFloat = chip.frame.minX > width * 0.5 ? -width * 0.55 : width * 0.55
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: 0)))
+            tries += 1
+        }
+        return chip
+    }
+
     func staticText(containing text: String) -> XCUIElement {
         app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
@@ -301,64 +323,6 @@ final class AppearanceTests: DuoUITestCase {
         for _ in 0..<3 { app.swipeDown(velocity: .fast) }
         XCTAssertEqual(app.state, .runningForeground, "the app did not survive fast scrolling")
         shot("46-long-grid", app: app)
-    }
-}
-
-/// Collection themes (1.2): automatic theme from the name, the picker, a manual theme, the wishlist theme and the
-/// themed detail screens — in light and dark mode, for the screenshot review.
-final class ThemeTests: DuoUITestCase {
-
-    private func themes(_ suffix: String) {
-        waitFor(app.staticTexts["Переход на закате у моря"], "seeded trends")
-        app.buttons["Зима"].tap()
-        waitFor(app.staticTexts["Снежный ангел вдвоём"], "winter collection")
-        sleep(1)
-        shot("50-collection-winter-\(suffix)", app: app)
-        app.staticTexts["Снежный ангел вдвоём"].tap()
-        waitFor(el("trend-open-original-large"), "trend detail")
-        sleep(1)
-        shot("51-trend-detail-winter-\(suffix)", app: app)
-        goBack()
-        app.buttons["Зима"].tap()
-
-        // Manual theme for «Италия 2026» through the chip's menu.
-        app.buttons["Италия 2026"].press(forDuration: 1.2)
-        waitFor(app.buttons["Тема"], "theme menu item").tap()
-        waitFor(el("theme-neutral"), "theme picker")
-        sleep(1)
-        shot("52-theme-picker-\(suffix)", app: app)
-        // The picker opens at half height; the last themes are below.
-        for _ in 0..<3 where !el("theme-autumn").isHittable {
-            el("theme-neutral").exists ? el("theme-neutral").swipeUp() : app.swipeUp()
-            sleep(1)
-        }
-        waitFor(el("theme-autumn"), "autumn theme in the picker").tap()
-        app.buttons["Италия 2026"].tap()
-        waitFor(app.staticTexts["Паста по рецепту из Рима"], "italy collection")
-        sleep(1)
-        shot("53-collection-autumn-\(suffix)", app: app)
-
-        // Wishlist: soft romance theme by default; the detail screen shows what the shop states.
-        tab("Wishlist")
-        waitFor(app.staticTexts["Кольцо с лунным камнем"], "wishlist")
-        shot("54-wishlist-romance-\(suffix)", app: app)
-        app.staticTexts["Кольцо с лунным камнем"].tap()
-        waitFor(el("wish-title"), "wish detail")
-        app.swipeUp()
-        waitFor(el("wish-refresh-price"), "shop details")
-        XCTAssertTrue(labeled("Lumi").exists, "brand is not shown")
-        XCTAssertTrue(el("wish-regular-price").exists, "the price before the discount is not shown")
-        shot("55-wish-detail-shop-\(suffix)", app: app)
-    }
-
-    func testThemesLight() {
-        launch(["-duoOffline", "-duoSeedDemo", "-duoLight"])
-        themes("light")
-    }
-
-    func testThemesDark() {
-        launch(["-duoOffline", "-duoSeedDemo", "-duoDark"])
-        themes("dark")
     }
 }
 

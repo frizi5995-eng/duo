@@ -2,34 +2,31 @@ import SwiftUI
 import UIKit
 import DuoCore
 
-/// Visual atmosphere of a collection, drawn natively: a soft tint that fades into the page at the top of the screen,
-/// an accent for chips and buttons, and a few faint symbols in the top corner. Nothing is drawn over text or
-/// photos: the decoration lives in the background layer, above the content's starting point, and stays out of
-/// the way in light and dark mode. No images are downloaded.
+/// Atmosphere of a screen. The active section, filter or collection decides the theme (see `ThemeDetector` and the
+/// screens); this file turns a theme into an accent colour and a full-screen background (`ThemeArt`).
+/// The user's "Интенсивность оформления" (0–100 %) scales the background; 0 % is the plain Duo look.
 struct ThemeStyle {
-    let theme: CollectionTheme
-    /// Tint at the top of the page (light, dark).
-    let tint: (UInt32, UInt32)
     /// Accent for selected chips and prominent buttons (light, dark). White text sits on it, so both variants keep
     /// a contrast of at least 4:1 against white.
     let accent: (UInt32, UInt32)
-    /// SF Symbols placed faintly in the top corner.
-    let motif: [String]
 
     static func of(_ theme: CollectionTheme) -> ThemeStyle? {
         switch theme {
         case .auto, .neutral: return nil
-        case .winter: return ThemeStyle(theme: theme, tint: (0xE3EDF6, 0x1A2633), accent: (0x4A7AA3, 0x4A7AA3), motif: ["snowflake", "snowflake", "snowflake"])
-        case .christmas: return ThemeStyle(theme: theme, tint: (0xF2ECE2, 0x22281F), accent: (0xA8443C, 0xB8524A), motif: ["sparkle", "star.fill", "sparkle"])
-        case .romance: return ThemeStyle(theme: theme, tint: (0xF8E9EC, 0x2B1E23), accent: (0xAD566E, 0xB65C75), motif: ["heart", "sparkle", "heart"])
-        case .summer: return ThemeStyle(theme: theme, tint: (0xFBEEDC, 0x2B2418), accent: (0xA0611E, 0xAD6A26), motif: ["sun.max", "water.waves", "sun.min"])
-        case .spring: return ThemeStyle(theme: theme, tint: (0xEBF4E6, 0x1C261C), accent: (0x467F51, 0x4C8857), motif: ["leaf", "camera.macro", "leaf"])
-        case .autumn: return ThemeStyle(theme: theme, tint: (0xF5E6D6, 0x2A1F17), accent: (0xA0552C, 0xAC5E34), motif: ["leaf.fill", "leaf", "leaf.fill"])
-        case .travel: return ThemeStyle(theme: theme, tint: (0xE4F0F1, 0x162427), accent: (0x31767C, 0x3A848B), motif: ["airplane", "map", "mappin"])
+        case .winter: return ThemeStyle(accent: (0x4A7AA3, 0x4A7AA3))
+        case .alpine: return ThemeStyle(accent: (0x3D6B94, 0x46769F))
+        case .christmas: return ThemeStyle(accent: (0xA8443C, 0xB8524A))
+        case .romance: return ThemeStyle(accent: (0xAD566E, 0xB65C75))
+        case .summer: return ThemeStyle(accent: (0x1F7A86, 0x24818D))
+        case .mediterranean: return ThemeStyle(accent: (0x1E6A96, 0x2472A0))
+        case .spring: return ThemeStyle(accent: (0x467F51, 0x4C8857))
+        case .autumn: return ThemeStyle(accent: (0xA0552C, 0xAC5E34))
+        case .travel: return ThemeStyle(accent: (0x31767C, 0x3A848B))
+        case .classic: return ThemeStyle(accent: (0x4B5563, 0x5B6577))
+        case .together: return ThemeStyle(accent: (0xA65A3C, 0xB0633F))
         }
     }
 
-    var tintColor: Color { Color.dynamic(light: tint.0, dark: tint.1) }
     var accentColor: Color { Color.dynamic(light: accent.0, dark: accent.1) }
 }
 
@@ -39,12 +36,16 @@ extension CollectionTheme {
         case .auto: return String(localized: "Автоматически")
         case .neutral: return String(localized: "Стандартная")
         case .winter: return String(localized: "Зима")
+        case .alpine: return String(localized: "Альпийская зима")
         case .christmas: return String(localized: "Новый год")
         case .romance: return String(localized: "Романтика")
         case .summer: return String(localized: "Лето")
+        case .mediterranean: return String(localized: "Средиземноморье")
         case .spring: return String(localized: "Весна")
         case .autumn: return String(localized: "Осень")
         case .travel: return String(localized: "Путешествия")
+        case .classic: return String(localized: "Классика")
+        case .together: return String(localized: "Вместе")
         }
     }
 
@@ -64,74 +65,60 @@ extension Color {
     }
 }
 
-/// Page background for a theme. Standard theme = the plain system background.
-struct ThemedBackground: View {
-    let theme: CollectionTheme
-    /// Decorations are hidden in dense screens (forms, detail pages).
-    var showsMotif = true
-    /// Forms sit on the grouped background colour, lists on the plain one.
-    var grouped = false
-
-    var body: some View {
-        let base = grouped ? DS.groupedPage : DS.page
-        ZStack(alignment: .top) {
-            base
-            if let style = theme.style {
-                LinearGradient(colors: [style.tintColor, style.tintColor.opacity(0.55), base.opacity(0)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: 420)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                if showsMotif {
-                    MotifCorner(symbols: style.motif, color: style.accentColor)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-    }
+/// The user's single appearance setting.
+enum ThemeIntensity {
+    static let key = "themeIntensity"
+    /// Recommended value.
+    static let standard = 65
 }
 
-/// Three small, faint symbols in the bottom trailing corner, above the tab bar and behind the content: cards and
-/// text always cover them, never the other way round. Static: no animation, nothing for Reduce Motion to stop.
-private struct MotifCorner: View {
-    let symbols: [String]
-    let color: Color
+/// Page background for a theme: the plain system background for the standard look, otherwise the full-screen art.
+struct ThemedBackground: View {
+    let theme: CollectionTheme
+    /// Forms sit on the grouped background colour, lists on the plain one.
+    var grouped = false
+    @AppStorage(ThemeIntensity.key) private var intensity = ThemeIntensity.standard
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            ForEach(Array(symbols.prefix(3).enumerated()), id: \.offset) { index, name in
-                Image(systemName: name)
-                    .font(.system(size: [30, 17, 22][index], weight: .light))
-                    .foregroundStyle(color.opacity(0.13))
-                    .rotationEffect(.degrees([-12, 8, 18][index]))
-                    .offset(x: [-26, -84, -58][index], y: [-112, -104, -150][index])
-            }
+        if theme == .neutral || theme == .auto || intensity <= 0 {
+            (grouped ? DS.groupedPage : DS.page)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        } else {
+            ThemeArt(theme: theme, intensity: Double(intensity) / 100, grouped: grouped)
+                .ignoresSafeArea()
         }
     }
 }
 
 extension View {
-    /// Applies a collection theme to a screen: background and accent. The change is a short cross-fade,
-    /// or instant with Reduce Motion.
+    /// Applies a theme to a screen: full-screen background behind everything (it stays still while the content
+    /// scrolls) and the accent. Changing the theme cross-fades briefly, or switches at once with Reduce Motion.
+    /// `showsMotif` is kept for older call sites; decoration is always part of the background now.
     func collectionTheme(_ theme: CollectionTheme, showsMotif: Bool = true, grouped: Bool = false) -> some View {
-        modifier(CollectionThemeModifier(theme: theme, showsMotif: showsMotif, grouped: grouped))
+        modifier(CollectionThemeModifier(theme: theme, grouped: grouped))
     }
 }
 
 private struct CollectionThemeModifier: ViewModifier {
     let theme: CollectionTheme
-    let showsMotif: Bool
     let grouped: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(ThemeIntensity.key) private var intensity = ThemeIntensity.standard
 
     func body(content: Content) -> some View {
+        let effective: CollectionTheme = intensity <= 0 ? .neutral : theme
         content
-            .background { ThemedBackground(theme: theme, showsMotif: showsMotif, grouped: grouped) }
-            .tint(theme.accent)
-            .environment(\.duoAccent, theme.accent)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: theme)
+            .background {
+                ZStack {
+                    ThemedBackground(theme: effective, grouped: grouped)
+                        .id(effective)
+                        .transition(.opacity)
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: effective)
+            }
+            .tint(effective.accent)
+            .environment(\.duoAccent, effective.accent)
     }
 }
 
@@ -147,7 +134,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Small preview of a theme for the picker: the tint, the accent and the motif, in the current appearance.
+/// Small preview of a theme for the picker: the real background, scaled down.
 struct ThemeSwatch: View {
     let theme: CollectionTheme
     var resolved: CollectionTheme? = nil
@@ -155,16 +142,11 @@ struct ThemeSwatch: View {
     var body: some View {
         let shown = theme == .auto ? (resolved ?? .neutral) : theme
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(LinearGradient(colors: [shown.style?.tintColor ?? DS.surface, DS.page], startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(DS.hairline, lineWidth: 0.5)
-            if let symbol = shown.style?.motif.first {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(shown.accent)
-            } else {
+            if shown == .neutral {
+                DS.surface
                 Circle().fill(DS.accent).frame(width: 8, height: 8)
+            } else {
+                ThemeArt(theme: shown, intensity: 0.9)
             }
             if theme == .auto {
                 Image(systemName: "wand.and.stars")
@@ -175,11 +157,14 @@ struct ThemeSwatch: View {
             }
         }
         .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(DS.hairline, lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 }
 
 /// Compact picker: "Автоматически", "Стандартная", then the themes, each with a live preview.
+/// Optional: the automatic theme is the default everywhere.
 struct ThemePickerSheet: View {
     let title: String
     let current: CollectionTheme
@@ -189,7 +174,8 @@ struct ThemePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var options: [CollectionTheme] {
-        (automatic == nil ? [] : [.auto]) + [.neutral, .winter, .christmas, .romance, .summer, .spring, .autumn, .travel]
+        (automatic == nil ? [] : [.auto]) + [.neutral, .winter, .alpine, .christmas, .romance, .summer, .mediterranean,
+                                             .spring, .autumn, .travel, .classic, .together]
     }
 
     var body: some View {
@@ -223,7 +209,7 @@ struct ThemePickerSheet: View {
                     }
                 } footer: {
                     if automatic != nil {
-                        Text("Автоматическая тема подбирается по названию коллекции и её содержимому. Выбранная вручную тема сама не меняется.")
+                        Text("Тема подбирается сама по названию коллекции и её содержимому. Выбирать вручную не обязательно; выбранная вручную тема сама не меняется.")
                     }
                 }
             }

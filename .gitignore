@@ -25,3 +25,4 @@ Duo/Resources/Info.plist
 
 # Local CI downloads
 ci-artifacts/
+project-share.yml

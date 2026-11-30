@@ -318,6 +318,17 @@ enum WishOwner: String, CaseIterable, Identifiable {
     }
 }
 
+extension WishOwner {
+    /// Atmosphere of each Wishlist tab.
+    var theme: CollectionTheme {
+        switch self {
+        case .partner: return .romance
+        case .mine: return .classic
+        case .ours: return .together
+        }
+    }
+}
+
 enum WishStatus: String, CaseIterable, Identifiable {
     case wanted, bought, gifted
     var id: String { rawValue }

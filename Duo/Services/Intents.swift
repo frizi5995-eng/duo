@@ -2,15 +2,16 @@ import AppIntents
 import Foundation
 import DuoCore
 
-/// "Сохранить в Duo" for the Shortcuts app. A shortcut with this action and "Show in Share Sheet" switched on
-/// lets you save straight from TikTok, Instagram or Safari — without an app extension, which a sideloaded app
-/// signed with a free Apple ID would have to register separately.
+/// "Сохранить в Duo" for the Shortcuts app. A shortcut with this single action and "Show in Share Sheet" switched on
+/// appears in every app's Share menu (TikTok → Поделиться → Ещё → the shortcut). It is a shortcut, not a native share
+/// extension: iOS lists it under Shortcuts in the Share menu.
 struct SaveLinkIntent: AppIntent {
     static var title: LocalizedStringResource = "Сохранить в Duo"
     static var description = IntentDescription("Сохраняет ссылку в Duo. Раздел выбирается автоматически: видео — в тренды, товары — в wishlist, остальное — в идеи.")
     static var openAppWhenRun: Bool = false
 
-    @Parameter(title: "Ссылка")
+    /// Filled automatically with what was shared (the shortcut's input), so the shortcut needs no variables.
+    @Parameter(title: "Ссылка", inputConnectionBehavior: .connectToPreviousIntentResult)
     var link: String
 
     @MainActor
@@ -29,8 +30,8 @@ struct SaveLinkIntent: AppIntent {
         if result.isDuplicate {
             return .result(dialog: IntentDialog(stringLiteral: String(localized: "Уже сохранено в Duo.")))
         }
-        // The preview is fetched now, but the user is not kept waiting: after a few seconds the confirmation appears
-        // anyway and the fetch goes on while the system lets it, or on the next launch of Duo.
+        // The preview is fetched now, but the user waits at most a few seconds. If it is not done by then, the fetch
+        // goes on while iOS keeps Duo running, and otherwise on the next launch (the item stays marked as pending).
         let fetch = Task { @MainActor in
             switch section {
             case .trends: await library.refreshTrend(id: result.itemID)
@@ -38,12 +39,7 @@ struct SaveLinkIntent: AppIntent {
             case .ideas: await library.refreshIdea(id: result.itemID)
             }
         }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await fetch.value }
-            group.addTask { try? await Task.sleep(nanoseconds: 4_000_000_000) }
-            await group.next()
-            group.cancelAll()
-        }
+        await FirstToFinish.wait(for: fetch, atMost: 4)
         let message: String
         switch section {
         case .trends: message = String(localized: "Сохранено в тренды.")
@@ -51,6 +47,35 @@ struct SaveLinkIntent: AppIntent {
         case .ideas: message = String(localized: "Сохранено в идеи.")
         }
         return .result(dialog: IntentDialog(stringLiteral: message))
+    }
+}
+
+/// Waits for a task, but never longer than a deadline.
+///
+/// A task group is not usable for this: `withTaskGroup` returns only after *all* its children finished, and a child
+/// awaiting another task's value does not stop when cancelled. Here two independent tasks race to resume one
+/// continuation; whichever comes second is ignored, and the awaited task itself keeps running.
+enum FirstToFinish {
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func claim() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+    }
+
+    /// Returns true if the task finished in time.
+    @discardableResult
+    static func wait(for task: Task<Void, Never>, atMost seconds: Double) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let once = Once()
+            Task {
+                await task.value
+                if once.claim() { continuation.resume(returning: true) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if once.claim() { continuation.resume(returning: false) }
+            }
+        }
     }
 }
 

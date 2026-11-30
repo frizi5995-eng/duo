@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || DUO_TEST_HOOKS
 import UIKit
 import DuoCore
 
@@ -41,6 +41,13 @@ enum DemoSeeder {
             first.durationSeconds = 21
             first.placeName = "Amalfi"
         }
+        // One collection per atmosphere, so every theme can be looked at (1.3 screenshots).
+        let themed: [(String, [Int])] = [("Новогодние", [3, 6]), ("Романтика", [1, 2]), ("Летние", [1, 5]), ("Весна", [3]),
+                                         ("Осень", [2]), ("Италия летом", [5, 1]), ("Италия зимой", [4])]
+        for (name, indices) in themed {
+            guard let c = library.collection(named: name) else { continue }
+            for i in indices { library.trend(key: "demo:\(i)")?.collections.append(c) }
+        }
         if many {
             // A long grid for the scrolling test: 400 more cards sharing a handful of covers.
             let covers = trends.compactMap { makeCover($0.7, portrait: true, library: library) }
@@ -48,6 +55,17 @@ enum DemoSeeder {
                 let item = Trend(urlString: "https://example.com/many/\(index)", canonicalKey: "demo:many\(index)", platformRaw: "tiktok",
                                  createdAt: Date(timeIntervalSinceNow: -100_000 - Double(index) * 60))
                 item.title = "Тренд №\(index + 1)"
+                item.metadataFetchedAt = .now
+                item.imageName = covers.isEmpty ? nil : covers[index % covers.count]
+                library.context.insert(item)
+                if let winter { item.collections = [winter] }
+            }
+            // And a long wishlist for the scrolling measurements.
+            for index in 0..<200 {
+                let item = WishItem(title: "Желание №\(index + 1)", ownerRaw: WishOwner.partner.rawValue,
+                                    urlString: "https://shop.example.com/many/\(index)", canonicalKey: "demo:wmany\(index)",
+                                    createdAt: Date(timeIntervalSinceNow: -200_000 - Double(index) * 60))
+                item.priceText = "\(19 + index) €"
                 item.metadataFetchedAt = .now
                 item.imageName = covers.isEmpty ? nil : covers[index % covers.count]
                 library.context.insert(item)

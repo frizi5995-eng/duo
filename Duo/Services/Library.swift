@@ -53,8 +53,9 @@ final class Library {
         self.pipeline = MetadataPipeline(http: http, acceptLanguage: language, language: shortTitles)
     }
 
-    func save() {
-        do { try context.save() } catch { print("Duo: save failed: \(error)") }
+    @discardableResult
+    func save() -> Bool {
+        do { try context.save(); return true } catch { print("Duo: save failed: \(error)"); return false }
     }
 
     // MARK: Lookups
@@ -344,6 +345,24 @@ final class Library {
         if item.imageName == nil, let name = await storeCover(resolution, preview: preview) {
             if let current = idea(id: id), current.imageName == nil { current.imageName = name; save() } else { media.delete(name) }
         }
+    }
+
+    /// Links that arrived through the Share menu while Duo was closed (see `ShareInbox`). Each file is deleted only
+    /// after its link is in the database; a link that is already saved counts as done. Returns the number of new items.
+    @discardableResult
+    func importShareInbox(folder: URL? = ShareInbox.folder()) -> Int {
+        guard let folder else { return 0 }
+        var added = 0
+        for (file, item) in ShareInbox.pending(in: folder) {
+            guard let link = LinkClassifier.firstURL(in: item.text) else { ShareInbox.remove(file); continue }
+            let section = AppSection(SectionSuggester.suggest(for: LinkClassifier.classify(link)))
+            let result = saveLink(link, to: section, fetch: false)
+            guard save() else { continue }    // keep the file; the next activation tries again
+            ShareInbox.remove(file)
+            if !result.isDuplicate { added += 1 }
+        }
+        if added > 0 { onNotice?(String(localized: "Из меню «Поделиться»: \(added)")) }
+        return added
     }
 
     /// Retries everything that was saved without a connection. Called when the app becomes active.

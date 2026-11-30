@@ -1,53 +1,56 @@
 import Foundation
 
-/// Visual atmosphere of a collection. Stored by raw value; `auto` means "derive from name and content".
+/// Visual atmosphere of a screen. Stored by raw value (collections keep the user's choice); `auto` means "derive
+/// from name and content". Values unknown to an older version read as `auto` there, so adding cases is safe.
 public enum CollectionTheme: String, CaseIterable, Codable, Sendable {
-    case auto, neutral, winter, christmas, romance, summer, spring, autumn, travel
+    case auto, neutral
+    case winter, alpine, christmas, romance, summer, mediterranean, spring, autumn, travel
+    /// Wishlist only: "my wishes" (calm, stylish) and "our wishes" (warm, together).
+    case classic, together
 
-    /// Themes a user can pick explicitly (everything except `auto`).
+    /// Themes a user can pick explicitly for a collection (everything except `auto`).
     public static var concrete: [CollectionTheme] { allCases.filter { $0 != .auto } }
 }
 
 public enum ThemeDetector {
 
     /// Theme for a collection from its name (strongest signal) and the items in it.
-    /// Seasons and holidays beat generic travel/romance when both are present ("Италия зимой" → winter,
-    /// "Осенние свидания" → autumn), Christmas beats winter. Weak or mixed evidence → neutral.
+    ///
+    /// Precedence: holiday > season (with place) > romance > travel. Place refines a season:
+    /// "Италия зимой", "Ski Dolomiti" → alpine winter; "Италия летом", "Amalfi estate" → Mediterranean summer.
+    /// Weak or mixed evidence → neutral, so the look never jumps around on a single word.
     public static func theme(name: String, itemTexts: [Classifier.Input] = []) -> CollectionTheme {
         var scores: [ThemeTag: Double] = [:]
         // The name counts like hashtags: short and deliberate.
-        for s in Classifier.themeScores(Classifier.Input(hashtags: Classifier.words(name)) ) { scores[s.value, default: 0] += s.score * 1.5 }
-        // Items: each item votes for its single strongest atmosphere; a theme needs many items to win on content alone.
+        for s in Classifier.themeScores(Classifier.Input(hashtags: Classifier.words(name))) { scores[s.value, default: 0] += s.score * 1.5 }
+        // Items: every clear atmosphere of an item is a vote; a tag needs many items to count on content alone.
         if !itemTexts.isEmpty {
             var votes: [ThemeTag: Int] = [:]
             for input in itemTexts.prefix(60) {
-                if let top = Classifier.themeScores(input).first, top.score >= 2 { votes[top.value, default: 0] += 1 }
+                for t in Classifier.themeScores(input) where t.score >= 2 { votes[t.value, default: 0] += 1 }
             }
             let n = Double(min(itemTexts.count, 60))
             for (tag, v) in votes where Double(v) / n >= 0.4 && v >= 2 { scores[tag, default: 0] += 2 + Double(v) / n * 2 }
         }
-        guard !scores.isEmpty else { return .neutral }
-
-        func mapped(_ tag: ThemeTag) -> CollectionTheme? {
-            switch tag {
-            case .winter, .mountains: return .winter
-            case .christmas: return .christmas
-            case .romance: return .romance
-            case .summer, .sea: return .summer
-            case .spring: return .spring
-            case .autumn: return .autumn
-            case .travel, .italy: return .travel
-            }
-        }
-        var themeScores: [CollectionTheme: Double] = [:]
-        for (tag, s) in scores { if let t = mapped(tag) { themeScores[t, default: 0] += s } }
-        // Precedence: holiday > season > travel/romance, when the more specific one has real evidence.
-        let precedence: [CollectionTheme] = [.christmas, .winter, .autumn, .spring, .summer, .romance, .travel]
-        let strongest = themeScores.values.max() ?? 0
+        let strongest = scores.values.max() ?? 0
         guard strongest >= 2 else { return .neutral }
-        for t in precedence {
-            if let s = themeScores[t], s >= 2, s >= strongest * 0.45 { return t }
+        /// A tag that really counts: absolute evidence and not drowned by a much stronger one.
+        func has(_ tag: ThemeTag, min: Double = 2) -> Bool {
+            guard let s = scores[tag] else { return false }
+            return s >= min && s >= strongest * 0.45
         }
+        /// A place that refines a season needs less (it is a qualifier, not the main signal).
+        func near(_ tag: ThemeTag) -> Bool { (scores[tag] ?? 0) >= 1.5 }
+
+        if has(.christmas) { return .christmas }
+        if has(.winter) { return near(.italy) || near(.mountains) ? .alpine : .winter }
+        if has(.autumn) { return .autumn }
+        if has(.spring) { return .spring }
+        if has(.summer) { return near(.italy) ? .mediterranean : .summer }
+        if has(.romance) { return .romance }
+        if has(.mountains) { return .alpine }
+        if has(.sea) { return near(.italy) ? .mediterranean : .summer }
+        if has(.travel) || has(.italy) { return .travel }
         return .neutral
     }
 }

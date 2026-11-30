@@ -16,12 +16,14 @@ struct SettingsView: View {
     @State private var lastBackup = Prefs.lastBackupAt
 
     @State private var partnerName = Prefs.partnerName
-    @AppStorage(Prefs.wishlistThemeKey) private var wishlistThemeRaw = CollectionTheme.romance.rawValue
+    @AppStorage(ThemeIntensity.key) private var intensity = ThemeIntensity.standard
+    @State private var showQuickSaveSetup = false
 
     var body: some View {
         NavigationStack {
             Form {
                 names
+                appearance
                 quickSave
                 backup
                 about
@@ -52,16 +54,33 @@ struct SettingsView: View {
                 .submitLabel(.done)
                 .accessibilityIdentifier("partner-name")
                 .onChange(of: partnerName) { _, value in Prefs.partnerName = value }
-            Picker("Тема", selection: $wishlistThemeRaw) {
-                ForEach([CollectionTheme.romance, .neutral, .winter, .christmas, .summer, .spring, .autumn, .travel], id: \.self) { theme in
-                    Text(theme.title).tag(theme.rawValue)
-                }
-            }
-            .accessibilityIdentifier("wishlist-theme")
         } header: {
             Text("Wishlist")
         } footer: {
-            Text("Имя — название первой вкладки в Wishlist и заголовок её списка при отправке. Тема меняет только оформление.")
+            Text("Так будет называться первая вкладка в Wishlist и заголовок её списка при отправке.")
+        }
+    }
+
+    // MARK: Appearance
+
+    private var appearance: some View {
+        Section {
+            IntensityPreview(intensity: intensity)
+                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Интенсивность оформления")
+                    Spacer()
+                    Text("\(intensity) %").monospacedDigit().foregroundStyle(.secondary)
+                }
+                Slider(value: Binding(get: { Double(intensity) }, set: { intensity = Int($0.rounded()) }), in: 0...100, step: 5)
+                    .accessibilityIdentifier("theme-intensity")
+                    .accessibilityValue(Text("\(intensity) %"))
+            }
+        } header: {
+            Text("Оформление")
+        } footer: {
+            Text("Фон подбирается сам по разделу, вкладке и коллекции. 0 % — обычный Duo без фонов, 65 % — рекомендуемое значение. Текст, фото и кнопки не меняются.")
         }
     }
 
@@ -69,19 +88,15 @@ struct SettingsView: View {
 
     private var quickSave: some View {
         Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Сохранять прямо из TikTok, Instagram и Safari")
-                    .font(.subheadline.weight(.semibold))
-                Text("1. В приложении «Команды» создайте команду с действием «Сохранить в Duo».\n2. В её настройках включите «На странице экспорта».\n3. В любом приложении нажмите «Поделиться» и выберите эту команду.")
-                    .font(.footnote)
+            if ShareInbox.isAvailable {
+                Label("Duo есть в меню «Поделиться»", systemImage: "checkmark.circle")
                     .foregroundStyle(.secondary)
             }
-            .padding(.vertical, 4)
-            Button {
-                if let url = URL(string: "shortcuts://") { openExternally(url) }
-            } label: {
-                Label("Открыть «Команды»", systemImage: "square.2.layers.3d")
+            Button { showQuickSaveSetup = true } label: {
+                Label("Настроить быстрое сохранение", systemImage: "square.and.arrow.down.on.square")
             }
+            .accessibilityIdentifier("quick-save-setup")
+            .sheet(isPresented: $showQuickSaveSetup) { QuickSaveSetupView() }
         } header: {
             Text("Быстрое сохранение")
         } footer: {

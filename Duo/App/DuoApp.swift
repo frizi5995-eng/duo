@@ -27,7 +27,11 @@ struct DuoApp: App {
                 .onOpenURL { model.handle(url: $0) }
                 .onChange(of: scenePhase) { _, phase in
                     // Links saved without a connection get their preview as soon as the app is back.
-                    if phase == .active { Task { await model.library.refreshPending() } }
+                    if phase == .active, model.storeFailure == nil {
+                        // Never move shared links into the temporary store used when the real one failed to open.
+                        model.library.importShareInbox()
+                        Task { await model.library.refreshPending() }
+                    }
                 }
         }
     }

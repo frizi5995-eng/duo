@@ -7,8 +7,8 @@ struct WishlistView: View {
     @Binding var showSettings: Bool
     /// Re-renders the owner labels when the partner's name is changed in Settings.
     @AppStorage("partnerName") private var partnerName = ""
-    @AppStorage(Prefs.wishlistThemeKey) private var themeRaw = CollectionTheme.romance.rawValue
-    private var theme: CollectionTheme { CollectionTheme(rawValue: themeRaw) ?? .romance }
+    /// The tab decides the atmosphere: her list is romantic, mine is calm, ours is warm.
+    private var theme: CollectionTheme { owner.theme }
 
     @Environment(AppModel.self) private var model
     @Query(sort: \WishItem.createdAt, order: .reverse) private var wishes: [WishItem]

@@ -143,11 +143,30 @@ final class ClassifierTests: XCTestCase {
 final class ThemeTests: XCTestCase {
 
     func testUserExamples() {
-        XCTAssertEqual(ThemeDetector.theme(name: "Италия зимой"), .winter)
+        XCTAssertEqual(ThemeDetector.theme(name: "Италия зимой"), .alpine, "Italy + winter is an alpine winter")
         XCTAssertEqual(ThemeDetector.theme(name: "Новый год"), .christmas)
         XCTAssertEqual(ThemeDetector.theme(name: "Романтические тренды"), .romance)
         XCTAssertEqual(ThemeDetector.theme(name: "Летнее путешествие"), .summer)
         XCTAssertEqual(ThemeDetector.theme(name: "Осенние свидания"), .autumn)
+    }
+
+    func testPlaceRefinesTheSeason() {
+        XCTAssertEqual(ThemeDetector.theme(name: "Италия летом"), .mediterranean)
+        XCTAssertEqual(ThemeDetector.theme(name: "Amalfi estate"), .mediterranean)
+        XCTAssertEqual(ThemeDetector.theme(name: "Ski Dolomiti"), .alpine)
+        XCTAssertEqual(ThemeDetector.theme(name: "Горы"), .alpine)
+        XCTAssertEqual(ThemeDetector.theme(name: "Зимние"), .winter)
+        XCTAssertEqual(ThemeDetector.theme(name: "Новогодние"), .christmas)
+        XCTAssertEqual(ThemeDetector.theme(name: "Летние"), .summer)
+        XCTAssertEqual(ThemeDetector.theme(name: "Весенние"), .spring)
+        XCTAssertEqual(ThemeDetector.theme(name: "Осенние"), .autumn)
+        XCTAssertEqual(ThemeDetector.theme(name: "Романтические"), .romance)
+        XCTAssertEqual(ThemeDetector.theme(name: "Путешествия"), .travel)
+        XCTAssertEqual(ThemeDetector.theme(name: "Ziemas brīvdienas"), .winter)
+        XCTAssertEqual(ThemeDetector.theme(name: "Natale"), .christmas)
+        // A neutral name: the content decides, and a combination of seasons and places still counts.
+        let skiTrip = (0..<4).map { _ in Classifier.Input(title: "Skiing day", hashtags: ["ski", "dolomites"], place: "Canazei") }
+        XCTAssertEqual(ThemeDetector.theme(name: "Наш февраль", itemTexts: skiTrip), .alpine)
     }
 
     func testOtherNames() {
@@ -168,7 +187,8 @@ final class ThemeTests: XCTestCase {
     }
 
     func testAllThemesAreDistinct() {
-        XCTAssertEqual(Set(CollectionTheme.concrete.map(\.rawValue)).count, 8)
+        XCTAssertEqual(Set(CollectionTheme.concrete.map(\.rawValue)).count, 12)
+        XCTAssertNil(CollectionTheme(rawValue: "something-from-a-newer-version"))
         XCTAssertFalse(CollectionTheme.concrete.contains(.auto))
     }
 }

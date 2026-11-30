@@ -227,3 +227,27 @@
 "Магазин не показал цену" = "The shop did not show a price";
 "Нет подключения" = "No connection";
 "Открытый код" = "Open source";
+
+/* 1.3 — atmosphere */
+"Альпийская зима" = "Alpine winter";
+"Средиземноморье" = "Mediterranean";
+"Классика" = "Classic";
+"Вместе" = "Together";
+"Тема подбирается сама по названию коллекции и её содержимому. Выбирать вручную не обязательно; выбранная вручную тема сама не меняется." = "The theme follows the collection's name and content by itself. Choosing one is optional; a theme you choose never changes by itself.";
+"Оформление" = "Appearance";
+"Интенсивность оформления" = "Theme intensity";
+"Фон подбирается сам по разделу, вкладке и коллекции. 0 % — обычный Duo без фонов, 65 % — рекомендуемое значение. Текст, фото и кнопки не меняются." = "The background follows the section, tab and collection by itself. 0 % is plain Duo without backgrounds, 65 % is recommended. Text, photos and buttons never change.";
+"Превью оформления" = "Appearance preview";
+
+/* 1.3 — quick save */
+"Duo есть в меню «Поделиться»" = "Duo is in the Share menu";
+"Настроить быстрое сохранение" = "Set up quick save";
+"В этой сборке Duo уже есть в меню «Поделиться»." = "In this build Duo is already in the Share menu.";
+"TikTok → «Поделиться» → «Ещё» → Duo. Ссылка сохраняется сразу, превью загрузится при следующем открытии Duo." = "TikTok → Share → More → Duo. The link is saved at once; the preview loads the next time you open Duo.";
+"Откройте «Команды» и нажмите «+»." = "Open Shortcuts and tap “+”.";
+"Найдите действие «Сохранить в Duo» и добавьте его. Ссылка подставится сама." = "Find the action “Save to Duo” and add it. The link is filled in by itself.";
+"Нажмите ⓘ внизу и включите «Показывать на экране „Поделиться“»." = "Tap ⓘ at the bottom and turn on “Show in Share Sheet”.";
+"Готово: TikTok, Instagram, YouTube, Pinterest или Safari → «Поделиться» → «Сохранить в Duo»." = "Done: TikTok, Instagram, YouTube, Pinterest or Safari → Share → “Save to Duo”.";
+"Один раз, около минуты" = "Once, about a minute";
+"Duo не открывается: ссылка записывается сразу, раздел выбирается сам. В TikTok команда находится за кнопкой «Ещё»." = "Duo does not open: the link is saved at once and the section is chosen by itself. In TikTok the shortcut is behind “More”.";
+"Из меню «Поделиться»: %lld" = "From the Share menu: %lld";

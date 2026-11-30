@@ -172,7 +172,7 @@ final class SmartLibraryTests: XCTestCase {
     func testCollectionThemeAutomaticAndManual() throws {
         let library = try makeLibrary()
         let c = try XCTUnwrap(library.collection(named: "Италия зимой"))
-        XCTAssertEqual(library.theme(of: c), .winter)
+        XCTAssertEqual(library.theme(of: c), .alpine)
         library.setTheme(.autumn, for: c)
         XCTAssertEqual(library.theme(of: c), .autumn)
         _ = library.rename(c, to: "Летнее путешествие")

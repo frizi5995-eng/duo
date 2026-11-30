@@ -82,7 +82,7 @@ final class AppModel {
         self.flags = flags
         let fm = FileManager.default
         let dir = Self.storeDirectory
-        #if DEBUG
+        #if DEBUG || DUO_TEST_HOOKS
         // Test-only switch: wipes the library before a UI test. Not compiled into release builds,
         // so nothing in the shipped app can delete user data.
         if flags.resetData {
@@ -120,7 +120,7 @@ final class AppModel {
         self.http = URLSessionHTTP(forcedOffline: flags.offline)
         self.library = Library(container: container, media: MediaStore.shared, http: self.http)
         self.library.onNotice = { [weak self] text in self?.show(notice: text) }
-        #if DEBUG
+        #if DEBUG || DUO_TEST_HOOKS
         if flags.seedDemo && failure == nil { DemoSeeder.seed(into: self.library, many: flags.manyItems) }
         #endif
     }
@@ -161,13 +161,6 @@ enum Prefs {
     static var partnerName: String {
         get { defaults.string(forKey: "partnerName")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "partnerName") }
-    }
-
-    /// Wishlist look: a soft romance theme unless the user picked another one (or the standard look).
-    static let wishlistThemeKey = "wishlistTheme"
-    static var wishlistTheme: CollectionTheme {
-        get { CollectionTheme(rawValue: defaults.string(forKey: wishlistThemeKey) ?? "") ?? .romance }
-        set { defaults.set(newValue.rawValue, forKey: wishlistThemeKey) }
     }
 
     static var lastBackupAt: Date? {

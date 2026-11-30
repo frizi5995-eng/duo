@@ -28,6 +28,14 @@ on:
         description: "UI tests also save real TikTok / Instagram / YouTube / Pinterest links"
         type: boolean
         default: true
+      share_test:
+        description: "Also build the test IPA with the Share extension (attached to the release, not in the SideStore source)"
+        type: boolean
+        default: true
+      performance:
+        description: "Measure launch, first Wishlist render and scrolling in a Release build"
+        type: boolean
+        default: true
       release:
         description: "Publish: GitHub release + SideStore source update (only if every check passed)"
         type: boolean
@@ -257,6 +265,66 @@ jobs:
           bash scripts/ci/verify-ipa.sh Duo-unsigned.ipa 2>&1 | tee report/ipa-verification.md
           shasum -a 256 Duo-unsigned.ipa | tee Duo-unsigned.ipa.sha256
 
+      - name: Performance — Release build in the simulator
+        id: perf
+        if: ${{ inputs.performance && steps.simbuild.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 40
+        env:
+          TEST_RUNNER_DUO_PERF: "1"
+        run: |
+          # Release optimisation, plus the test hooks (sample data) that the shipped IPA does not contain.
+          xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-perf \
+            CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES COMPILER_INDEX_STORE_ENABLE=NO \
+            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=DUO_TEST_HOOKS' 2>&1 | tee logs/perf-build.log | tail -n 5
+          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-perf \
+            -only-testing:DuoUITests/PerformanceTests -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/perf.log
+          python3 scripts/ci/perf-report.py logs/perf.log > report/performance.md
+          cat report/performance.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Share test build — app + Share extension, ad-hoc signed with the App Group
+        id: sharebuild
+        if: ${{ inputs.share_test && steps.ipa.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          python3 scripts/ci/make-share-project.py
+          xcodegen generate --spec project-share.yml 2>&1 | tail -n 3
+          # Simulator copy (signed to run locally, so the App Group container exists) for the end-to-end check.
+          xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-share-sim \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee logs/share-sim-build.log | tail -n 5
+          # Device copy: built unsigned, then signed ad hoc with the entitlements, so SideStore sees the App Group
+          # and the extension and registers them for the user's Apple ID when it installs the IPA.
+          xcodebuild build -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -destination "generic/platform=iOS" -derivedDataPath dd-share-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee logs/share-device-build.log | tail -n 5
+          APP=dd-share-device/Build/Products/Release-iphoneos/Duo.app
+          codesign --force --sign - --timestamp=none --entitlements Config/DuoShare.entitlements "$APP/PlugIns/DuoShare.appex"
+          codesign --force --sign - --timestamp=none --entitlements Config/Duo-share.entitlements "$APP"
+          rm -rf ipa-share && mkdir -p ipa-share/Payload && cp -R "$APP" ipa-share/Payload/
+          (cd ipa-share && zip -qry ../Duo-share-test.ipa Payload)
+          bash scripts/ci/verify-share-ipa.sh Duo-share-test.ipa 2>&1 | tee report/share-ipa-verification.md
+
+      - name: Share extension end to end — Safari → Share → Duo in the simulator (informational)
+        id: sharee2e
+        if: ${{ steps.sharebuild.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          TEST_RUNNER_DUO_SHARE_E2E: "1"
+          TEST_RUNNER_DUO_SHOT_DIR: ${{ github.workspace }}/report/screenshots
+        run: |
+          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-share-sim \
+            -only-testing:DuoUITests/ShareExtensionTests -parallel-testing-enabled NO \
+            2>&1 | tee logs/share-e2e.log | tail -n 30
+
       - name: Build report
         if: always()
         env:
@@ -266,6 +334,9 @@ jobs:
           UPGRADE: ${{ steps.upgrade.outcome }}
           UNITTESTS: ${{ steps.unittests.outcome }}
           UITESTS: ${{ steps.uitests.outcome }}
+          PERF: ${{ steps.perf.outcome }}
+          SHAREBUILD: ${{ steps.sharebuild.outcome }}
+          SHAREE2E: ${{ steps.sharee2e.outcome }}
           DEVBUILD: ${{ steps.devbuild.outcome }}
           IPA: ${{ steps.ipa.outcome }}
           SIMNAME: ${{ steps.sim.outputs.name }}
@@ -283,6 +354,15 @@ jobs:
           path: report/
           retention-days: 14
 
+      - name: Upload share test IPA
+        if: ${{ steps.sharebuild.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duo-share-test-ipa
+          path: Duo-share-test.ipa
+          retention-days: 14
+          compression-level: 0
+
       - name: Upload unsigned IPA
         if: ${{ steps.ipa.outcome == 'success' }}
         uses: actions/upload-artifact@v4
@@ -299,10 +379,10 @@ jobs:
         if: always()
         run: |
           fail=0
-          for s in "core:${{ steps.core.outcome }}" "simulator build:${{ steps.simbuild.outcome }}" "previous version:${{ steps.oldapp.outcome }}" "upgrade test:${{ steps.upgrade.outcome }}" "unit tests:${{ steps.unittests.outcome }}" "ui tests:${{ steps.uitests.outcome }}" "device build:${{ steps.devbuild.outcome }}" "ipa:${{ steps.ipa.outcome }}"; do
+          for s in "core:${{ steps.core.outcome }}" "simulator build:${{ steps.simbuild.outcome }}" "previous version:${{ steps.oldapp.outcome }}" "upgrade test:${{ steps.upgrade.outcome }}" "unit tests:${{ steps.unittests.outcome }}" "ui tests:${{ steps.uitests.outcome }}" "device build:${{ steps.devbuild.outcome }}" "ipa:${{ steps.ipa.outcome }}" "performance:${{ steps.perf.outcome }}" "share test build:${{ steps.sharebuild.outcome }}" "share end-to-end (informational):${{ steps.sharee2e.outcome }}"; do
             name="${s%%:*}"; res="${s##*:}"
             echo "$name → ${res:-not run}"
-            if [[ "$res" == "failure" ]]; then fail=1; fi
+            if [[ "$res" == "failure" && "$name" != share\ end-to-end* ]]; then fail=1; fi
           done
           [[ "${{ steps.unittests.outcome }}" == "success" ]] || fail=1
           [[ "${{ steps.ipa.outcome }}" == "success" ]] || fail=1
@@ -325,7 +405,10 @@ jobs:
           python3 scripts/ci/release-notes.py "$VERSION" CHANGELOG.md > release-notes.md
           cp Duo-unsigned.ipa Duo.ipa
           shasum -a 256 Duo.ipa > Duo.ipa.sha256
-          gh release create "$TAG" Duo.ipa Duo.ipa.sha256 --title "Duo $VERSION" --notes-file release-notes.md --target "$GITHUB_SHA"
+          ASSETS="Duo.ipa Duo.ipa.sha256"
+          # The share test IPA is an extra download for testing on a phone; the SideStore source keeps pointing at Duo.ipa.
+          if [[ -f Duo-share-test.ipa ]]; then ASSETS="$ASSETS Duo-share-test.ipa"; fi
+          gh release create "$TAG" $ASSETS --title "Duo $VERSION" --notes-file release-notes.md --target "$GITHUB_SHA"
           python3 scripts/ci/update-source.py Duo.ipa "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Duo.ipa" release-notes.md sidestore/source.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
