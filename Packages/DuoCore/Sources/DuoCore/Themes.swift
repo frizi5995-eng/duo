@@ -20,10 +20,17 @@ public enum ThemeDetector {
     /// "Италия зимой", "Ski Dolomiti" → alpine winter; "Италия летом", "Amalfi estate" → Mediterranean summer.
     /// Weak or mixed evidence → neutral, so the look never jumps around on a single word.
     public static func theme(name: String, itemTexts: [Classifier.Input] = []) -> CollectionTheme {
-        var scores: [ThemeTag: Double] = [:]
+        var fromName: [ThemeTag: Double] = [:]
         // The name counts like hashtags: short and deliberate.
-        for s in Classifier.themeScores(Classifier.Input(hashtags: Classifier.words(name))) { scores[s.value, default: 0] += s.score * 1.5 }
-        // Items: every clear atmosphere of an item is a vote; a tag needs many items to count on content alone.
+        for s in Classifier.themeScores(Classifier.Input(hashtags: Classifier.words(name))) { fromName[s.value, default: 0] += s.score * 1.5 }
+        // A season, holiday or mood in the name is the user's own word for the collection: it decides, and only
+        // places in the name refine it ("Летние" stays summer even when the items are Italian).
+        let named = decide(fromName)
+        if named != .neutral && named != .travel { return named }
+
+        // Otherwise the content may add or refine the atmosphere: every clear atmosphere of an item is a vote, and
+        // a tag needs many items to count.
+        var scores = fromName
         if !itemTexts.isEmpty {
             var votes: [ThemeTag: Int] = [:]
             for input in itemTexts.prefix(60) {
@@ -32,12 +39,17 @@ public enum ThemeDetector {
             let n = Double(min(itemTexts.count, 60))
             for (tag, v) in votes where Double(v) / n >= 0.4 && v >= 2 { scores[tag, default: 0] += 2 + Double(v) / n * 2 }
         }
+        return decide(scores)
+    }
+
+    /// Precedence: holiday > season (refined by place) > romance > mountains > sea > travel.
+    static func decide(_ scores: [ThemeTag: Double]) -> CollectionTheme {
         let strongest = scores.values.max() ?? 0
         guard strongest >= 2 else { return .neutral }
         /// A tag that really counts: absolute evidence and not drowned by a much stronger one.
-        func has(_ tag: ThemeTag, min: Double = 2) -> Bool {
+        func has(_ tag: ThemeTag) -> Bool {
             guard let s = scores[tag] else { return false }
-            return s >= min && s >= strongest * 0.45
+            return s >= 2 && s >= strongest * 0.45
         }
         /// A place that refines a season needs less (it is a qualifier, not the main signal).
         func near(_ tag: ThemeTag) -> Bool { (scores[tag] ?? 0) >= 1.5 }

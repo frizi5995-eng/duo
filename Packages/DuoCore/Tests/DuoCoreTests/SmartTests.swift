@@ -167,6 +167,11 @@ final class ThemeTests: XCTestCase {
         // A neutral name: the content decides, and a combination of seasons and places still counts.
         let skiTrip = (0..<4).map { _ in Classifier.Input(title: "Skiing day", hashtags: ["ski", "dolomites"], place: "Canazei") }
         XCTAssertEqual(ThemeDetector.theme(name: "Наш февраль", itemTexts: skiTrip), .alpine)
+        // A season in the name wins over the content; the content still upgrades a plain travel name.
+        let italian = (0..<4).map { _ in Classifier.Input(title: "Pasta in Roma", hashtags: ["italy"], place: "Roma") }
+        XCTAssertEqual(ThemeDetector.theme(name: "Летние", itemTexts: italian), .summer)
+        XCTAssertEqual(ThemeDetector.theme(name: "Италия летом", itemTexts: italian), .mediterranean)
+        XCTAssertEqual(ThemeDetector.theme(name: "Италия 2026", itemTexts: skiTrip), .alpine)
     }
 
     func testOtherNames() {

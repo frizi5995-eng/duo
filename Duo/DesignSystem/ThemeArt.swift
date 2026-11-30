@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import DuoCore
 
 /// Full-screen theme backgrounds, drawn natively with Canvas: layered gradients, mountains, sea, snowflakes, hearts,
@@ -11,6 +12,9 @@ struct ThemeArt: View {
     let theme: CollectionTheme
     let intensity: Double
     var grouped = false
+    /// Set when rendered off screen into the cached bitmap (no environment there).
+    var forcedDark: Bool? = nil
+    var forcedCalm: Bool? = nil
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -18,13 +22,70 @@ struct ThemeArt: View {
 
     var body: some View {
         Canvas(opaque: true, rendersAsynchronously: false) { context, size in
-            let dark = scheme == .dark
+            let dark = forcedDark ?? (scheme == .dark)
             let page: UInt32 = dark ? 0x000000 : (grouped ? 0xF2F2F7 : 0xFFFFFF)
             // Increased contrast and reduced transparency keep the colours but quieten the decoration.
-            let calm = contrast == .increased || reduceTransparency
+            let calm = forcedCalm ?? (contrast == .increased || reduceTransparency)
             var painter = ThemePainter(context: context, size: size, dark: dark, page: page,
                                        amount: max(0, min(1, intensity)), decor: max(0, min(1, intensity)) * (calm ? 0.45 : 1))
             painter.paint(theme)
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+/// The full-screen background is drawn once per theme, appearance, size and intensity, then shown as a bitmap.
+/// A Canvas would be redrawn whenever the screen above it re-renders (for example while a grid loads cells during
+/// fast scrolling); a cached image costs nothing per frame. Rendered at 2x: the art is soft, and memory stays small.
+@MainActor
+final class ThemeArtCache {
+    static let shared = ThemeArtCache()
+    private struct Key: Hashable {
+        let theme: CollectionTheme, width: Int, height: Int, dark: Bool, calm: Bool, intensity: Int, grouped: Bool
+    }
+    private var images: [Key: UIImage] = [:]
+    private var order: [Key] = []
+    private let limit = 4
+
+    func image(theme: CollectionTheme, size: CGSize, dark: Bool, calm: Bool, intensity: Int, grouped: Bool) -> UIImage? {
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        let key = Key(theme: theme, width: Int(size.width), height: Int(size.height), dark: dark, calm: calm, intensity: intensity, grouped: grouped)
+        if let hit = images[key] {
+            order.removeAll { $0 == key }; order.append(key)
+            return hit
+        }
+        let renderer = ImageRenderer(content: ThemeArt(theme: theme, intensity: Double(intensity) / 100, grouped: grouped,
+                                                       forcedDark: dark, forcedCalm: calm)
+            .frame(width: size.width, height: size.height))
+        renderer.scale = 2
+        renderer.isOpaque = true
+        guard let image = renderer.uiImage else { return nil }
+        images[key] = image
+        order.append(key)
+        while order.count > limit { images[order.removeFirst()] = nil }
+        return image
+    }
+}
+
+/// Shows the cached bitmap of a theme, sized to the whole screen.
+struct ThemeBitmap: View {
+    let theme: CollectionTheme
+    let intensity: Int
+    var grouped = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        GeometryReader { geo in
+            if let image = ThemeArtCache.shared.image(theme: theme, size: geo.size, dark: scheme == .dark,
+                                                      calm: contrast == .increased || reduceTransparency,
+                                                      intensity: intensity, grouped: grouped) {
+                Image(uiImage: image).resizable().frame(width: geo.size.width, height: geo.size.height)
+            } else {
+                ThemeArt(theme: theme, intensity: Double(intensity) / 100, grouped: grouped)
+            }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
@@ -473,7 +534,7 @@ struct ThemePainter {
         bokeh(count: 12, seed: 71, region: CGRect(origin: .zero, size: size), sizes: 30...80,
               colors: [(0xFFFFFF, 0xB66A48), (0xF6B79A, 0x8E3F4E)], alpha: 0.35)
         // Two linked rings.
-        let c1 = CGPoint(x: w * 0.74, y: h * 0.15), c2 = CGPoint(x: w * 0.86, y: h * 0.15), r: CGFloat = 30
+        let c1 = CGPoint(x: w * 0.72, y: h * 0.8), c2 = CGPoint(x: w * 0.84, y: h * 0.8), r: CGFloat = 30
         for c in [c1, c2] {
             context.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(ink(0xC98A5A, 0xE0A877, 0.6)), lineWidth: 3)
         }

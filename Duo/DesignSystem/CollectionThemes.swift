@@ -85,7 +85,7 @@ struct ThemedBackground: View {
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         } else {
-            ThemeArt(theme: theme, intensity: Double(intensity) / 100, grouped: grouped)
+            ThemeBitmap(theme: theme, intensity: intensity, grouped: grouped)
                 .ignoresSafeArea()
         }
     }

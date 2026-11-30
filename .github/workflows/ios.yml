@@ -87,7 +87,7 @@ jobs:
     name: "macOS · Xcode 27 · build → upgrade test → tests → IPA → release"
     needs: core-linux
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 170   # UI tests with theme screenshots, Release measurements and the share test build
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
