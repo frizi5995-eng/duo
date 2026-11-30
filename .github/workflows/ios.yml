@@ -41,7 +41,7 @@ permissions:
   contents: write   # needed only by the release step (GitHub release + commit of the SideStore source)
 
 env:
-  PREVIOUS_RELEASE: v1.1.0     # the version the upgrade test starts from; bump after each release
+  PREVIOUS_RELEASE: v1.2.0     # the version the upgrade test starts from; bump after each release
   BUNDLE_ID: app.duo.personal.408r38
 
 defaults:
