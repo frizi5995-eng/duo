@@ -85,7 +85,7 @@ final class ThemeTests: DuoUITestCase {
     func testEmptyCollectionAndManualOverride() {
         launch(["-duoOffline", "-duoSeedDemo"])
         waitFor(app.staticTexts["Переход на закате у моря"], "seeded trends")
-        el("collection-add").tap()
+        revealChip("collection-add").tap()
         let field = waitFor(app.alerts.textFields.firstMatch, "name field")
         field.typeText("Зимний вечер")
         app.alerts.buttons["Сохранить"].tap()
@@ -99,7 +99,7 @@ final class ThemeTests: DuoUITestCase {
         waitFor(el("theme-auto"), "theme picker")
         sleep(1)
         shot("80-theme-picker", app: app)
-        for _ in 0..<3 where !el("theme-autumn").isHittable {
+        for _ in 0..<3 where !(el("theme-autumn").exists && el("theme-autumn").frame.maxY < app.windows.firstMatch.frame.maxY - 40) {
             el("theme-neutral").exists ? el("theme-neutral").swipeUp() : app.swipeUp()
             sleep(1)
         }
@@ -156,8 +156,9 @@ final class ThemeTests: DuoUITestCase {
     }
 }
 
-/// Launch time, first Wishlist render and scrolling, in a Release build (CI step "Performance"), with the themes
-/// switched off (0 %) and on. Skipped in the ordinary UI test run.
+/// Launch time, first Wishlist render, frame pacing while scrolling and memory, in a Release build (CI step
+/// "Performance"), with the themes off (0 %) and on. The app measures itself (`PerfProbe`), because UI queries over
+/// hundreds of rows are slower than what they would measure. Skipped in the ordinary UI test run.
 final class PerformanceTests: DuoUITestCase {
 
     override func setUpWithError() throws {
@@ -167,76 +168,54 @@ final class PerformanceTests: DuoUITestCase {
         continueAfterFailure = false
     }
 
-    private func perfApp(intensity: Int, extra: [String] = []) -> XCUIApplication {
+    private func perfApp(_ label: String, intensity: Int, extra: [String] = []) -> XCUIApplication {
         let a = XCUIApplication()
         a.launchArguments = ["-duoUITest", "-duoOffline", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
-                             "-themeIntensity", "\(intensity)"] + extra
+                             "-themeIntensity", "\(intensity)", "-lastSection", "trends",
+                             "-duoPerfProbe", "-duoPerfLabel", label] + extra
+        if let dir = ProcessInfo.processInfo.environment["DUO_SHOT_DIR"] { a.launchEnvironment["DUO_DIAG_DIR"] = dir }
         return a
     }
 
-    /// Fills the store once (400 trends in «Зима», 200 wishes) so that the measured launches only read it.
+    /// Fills the store once (400 trends in «Зима», 200 wishes); the measured launches only read it.
     private func prepare() {
         launch(["-duoOffline", "-duoSeedDemo", "-duoManyItems"])
-        waitFor(el("trend-card"), "sample data", timeout: 60)
+        waitFor(el("trend-card"), "sample data", timeout: 90)
+        sleep(2)
         app.terminate()
     }
 
-    private func measureLaunch(intensity: Int) {
+    func testLaunchAndFirstWishlistRender() {
         prepare()
-        let a = perfApp(intensity: intensity)
-        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)]) {
-            a.launch()
-            a.terminate()
+        for (label, intensity) in [("plain", 0), ("themed65", 65), ("themed100", 100)] {
+            for _ in 0..<5 {
+                let a = perfApp(label, intensity: intensity)
+                a.launch()
+                sleep(4)
+                a.tabBars.buttons["Wishlist"].tap()
+                sleep(3)
+                a.terminate()
+            }
         }
     }
 
-    func testLaunchPlain() { measureLaunch(intensity: 0) }
-    func testLaunchThemed() { measureLaunch(intensity: 65) }
-
-    private func measureFirstWishlist(intensity: Int) {
+    func testScrolling() {
         prepare()
-        let a = perfApp(intensity: intensity)
-        let options = XCTMeasureOptions()
-        options.invocationOptions = [.manuallyStart, .manuallyStop]
-        measure(metrics: [XCTClockMetric()], options: options) {
-            a.launch()
-            _ = a.tabBars.firstMatch.waitForExistence(timeout: 30)
-            startMeasuring()
-            a.tabBars.buttons["Wishlist"].tap()
-            _ = a.descendants(matching: .any).matching(identifier: "wish-row").firstMatch.waitForExistence(timeout: 30)
-            stopMeasuring()
-            a.terminate()
+        for (label, intensity, wishlist) in [("scroll_trends_plain", 0, false), ("scroll_trends_winter100", 100, false),
+                                             ("scroll_wishlist_plain", 0, true), ("scroll_wishlist_romance100", 100, true)] {
+            for _ in 0..<3 {
+                let a = perfApp(label, intensity: intensity, extra: ["-duoPerfFrames", "10", "-duoPerfFramesDelay", "6"])
+                a.launch()
+                sleep(2)
+                if wishlist { a.tabBars.buttons["Wishlist"].tap() } else { tapChip("Зима", in: a) }
+                sleep(3)
+                for _ in 0..<4 { a.swipeUp(velocity: .fast) }
+                for _ in 0..<3 { a.swipeDown(velocity: .fast) }
+                sleep(6)
+                a.terminate()
+            }
         }
     }
-
-    func testFirstWishlistRenderPlain() { measureFirstWishlist(intensity: 0) }
-    func testFirstWishlistRenderThemed() { measureFirstWishlist(intensity: 100) }
-
-    private func measureScroll(intensity: Int, wishlist: Bool) {
-        prepare()
-        let a = perfApp(intensity: intensity)
-        a.launch()
-        _ = a.tabBars.firstMatch.waitForExistence(timeout: 30)
-        if wishlist {
-            a.tabBars.buttons["Wishlist"].tap()
-            _ = a.descendants(matching: .any).matching(identifier: "wish-row").firstMatch.waitForExistence(timeout: 30)
-        } else {
-            tapChip("Зима", in: a)
-            _ = a.descendants(matching: .any).matching(identifier: "trend-card").firstMatch.waitForExistence(timeout: 30)
-        }
-        let options = XCTMeasureOptions()
-        options.invocationOptions = [.manuallyStop]
-        measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric, XCTMemoryMetric(application: a)], options: options) {
-            a.swipeUp(velocity: .fast)
-            stopMeasuring()
-            a.swipeDown(velocity: .fast)
-        }
-        a.terminate()
-    }
-
-    func testScrollWinterCollectionPlain() { measureScroll(intensity: 0, wishlist: false) }
-    func testScrollWinterCollectionThemed() { measureScroll(intensity: 100, wishlist: false) }
-    func testScrollWishlistThemed() { measureScroll(intensity: 100, wishlist: true) }
 }
 
 /// Safari → Share → Duo in the simulator, with the share test build installed (CI step "Share extension end to
@@ -277,9 +256,22 @@ final class ShareExtensionTests: DuoUITestCase {
         sleep(6)
         shot("90-share-safari", app: safari)
 
+        // Safari 26+: Share sits in the page menu (≡ at the left of the address field).
         var opened = tapFirst(safari, labels: ["ShareButton", "Share", "Поделиться"], timeout: 3)
-        if !opened, tapFirst(safari, labels: ["MoreButton", "More", "Ещё", "TabBarItemMoreButton"], timeout: 3) {
-            opened = tapFirst(safari, labels: ["ShareButton", "Share", "Поделиться"], timeout: 5)
+        if !opened {
+            var menuOpened = tapFirst(safari, labels: ["PageFormatMenuButton", "Page Menu", "Меню страницы", "MoreButton", "More", "Ещё"], timeout: 3)
+            if !menuOpened {
+                // Fallback: the small button at the left inside the address bar at the bottom.
+                let frame = safari.windows.firstMatch.frame
+                let candidates = safari.buttons.allElementsBoundByIndex.filter {
+                    $0.frame.midY > frame.height * 0.85 && $0.frame.midX > frame.width * 0.2 && $0.frame.midX < frame.width * 0.45
+                }
+                note("bottom buttons: \(safari.buttons.allElementsBoundByIndex.filter { $0.frame.midY > frame.height * 0.85 }.map { "\($0.identifier)|\($0.label)" })")
+                if let b = candidates.first { b.tap(); menuOpened = true }
+            }
+            sleep(1)
+            shot("90b-share-page-menu", app: safari)
+            if menuOpened { opened = tapFirst(safari, labels: ["ShareButton", "Share", "Поделиться", "Share…", "Поделиться…"], timeout: 5) }
         }
         note("share sheet opened: \(opened)")
         XCTAssertTrue(opened, "could not open Safari's share sheet")

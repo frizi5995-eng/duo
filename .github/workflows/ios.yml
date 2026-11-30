@@ -145,6 +145,9 @@ jobs:
         env:
           UDID: ${{ steps.sim.outputs.udid }}
         run: |
+          # The simulator sometimes shuts down between steps on a shared runner: boot it again if needed.
+          xcrun simctl boot "${{ steps.sim.outputs.udid }}" 2>/dev/null || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b | tail -n 1
           git fetch --depth=1 origin "refs/tags/$PREVIOUS_RELEASE:refs/tags/$PREVIOUS_RELEASE"
           git worktree add ../duo-previous "$PREVIOUS_RELEASE"
           (cd ../duo-previous && xcodegen generate >/dev/null && \
@@ -152,6 +155,8 @@ jobs:
               -derivedDataPath "$GITHUB_WORKSPACE/dd-previous" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO) 2>&1 | tee logs/previous-build.log
           OLD_APP=dd-previous/Build/Products/Debug-iphonesimulator/Duo.app
           echo "previous version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OLD_APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OLD_APP/Info.plist"))" | tee report/upgrade.txt
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$UDID" -b | tail -n 1
           xcrun simctl uninstall "$UDID" "$BUNDLE_ID" || true
           xcrun simctl install "$UDID" "$OLD_APP"
           # The previous version saves its sample library (trends with covers, collections, notes, wishes, ideas).
@@ -272,7 +277,9 @@ jobs:
         timeout-minutes: 40
         env:
           TEST_RUNNER_DUO_PERF: "1"
+          TEST_RUNNER_DUO_SHOT_DIR: ${{ github.workspace }}/report/perf
         run: |
+          mkdir -p report/perf
           # Release optimisation, plus the test hooks (sample data) that the shipped IPA does not contain.
           xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-perf \
@@ -282,7 +289,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd-perf \
             -only-testing:DuoUITests/PerformanceTests -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee logs/perf.log
-          python3 scripts/ci/perf-report.py logs/perf.log > report/performance.md
+          python3 scripts/ci/perf-report.py report/perf/perf-probe.txt > report/performance.md
           cat report/performance.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Share test build — app + Share extension, ad-hoc signed with the App Group

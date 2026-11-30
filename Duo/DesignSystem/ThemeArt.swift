@@ -77,7 +77,7 @@ struct ThemePainter {
     func ink(_ light: UInt32, _ darkV: UInt32, _ alpha: Double) -> Color { rgb(dark ? darkV : light, alpha * decor) }
 
     /// Decoration is lighter in the middle column where most text sits.
-    func edgeWeight(_ x: CGFloat) -> Double { 0.55 + 0.45 * min(1, abs(Double(x / w) - 0.5) * 2.2) }
+    func edgeWeight(_ x: CGFloat) -> Double { 0.4 + 0.6 * min(1, abs(Double(x / w) - 0.5) * 2.2) }
 
     // MARK: Layers
 
@@ -325,12 +325,13 @@ struct ThemePainter {
             scatterSymbols(["snowflake"], count: 14, seed: 11, sizes: 8...22, colors: [(0xFFFFFF, 0xE3EEFA)], alpha: 0.85,
                            region: CGRect(x: 0, y: 0, width: w, height: h * 0.6))
         } else {
-            sky([(0xAFCBE8, 0x101E30), (0xDCEAF6, 0x162638), (0xF5F9FD, 0x1A2A3C)], [0, 0.55, 1])
-            glow(at: CGPoint(x: w * 0.15, y: h * 0.08), radius: w * 0.7, 0xFFFFFF, 0x5E7FA6, 0.6)
+            sky([(0x93BBE2, 0x101E30), (0xCFE2F4, 0x162638), (0xEAF2FB, 0x1A2A3C)], [0, 0.55, 1])
+            glow(at: CGPoint(x: w * 0.15, y: h * 0.08), radius: w * 0.7, 0xFFFFFF, 0x5E7FA6, 0.55)
             mountains(baseY: h * 0.86, peaks: [(0.12, 0.1), (0.38, 0.14), (0.62, 0.09), (0.86, 0.13)],
-                      fill: ink(0xC9DCEE, 0x2A3E57, 0.85), snow: ink(0xFFFFFF, 0xCEDDEE, 0.75))
-            mountains(baseY: h * 0.96, peaks: [(0.25, 0.06), (0.6, 0.08), (0.9, 0.05)], fill: ink(0xEEF5FB, 0x34496A, 0.95))
-            scatterSymbols(["snowflake"], count: 30, seed: 7, sizes: 9...34, colors: [(0xFFFFFF, 0xDDE9F7), (0xE2EEFA, 0xB9CCE4)], alpha: 0.9)
+                      fill: ink(0xA9C6E3, 0x2A3E57, 0.85), snow: ink(0xFFFFFF, 0xCEDDEE, 0.9))
+            mountains(baseY: h * 0.96, peaks: [(0.25, 0.06), (0.6, 0.08), (0.9, 0.05)], fill: ink(0xDCE9F6, 0x34496A, 0.95))
+            // White flakes show on the deeper sky at the top, blue-grey ones on the pale part below.
+            scatterSymbols(["snowflake"], count: 30, seed: 7, sizes: 9...34, colors: [(0xFFFFFF, 0xDDE9F7), (0x8FB3D9, 0xB9CCE4), (0xA9C5E4, 0xC9D8EA)], alpha: 0.9)
         }
     }
 

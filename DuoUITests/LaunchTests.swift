@@ -63,8 +63,10 @@ class DuoUITestCase: XCTestCase {
         let chip = a.buttons[name].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "chip \(name) not found")
         let width = a.windows.firstMatch.frame.width
+        // isHittable throws for an element far outside the screen, so compare frames instead.
+        func onScreen() -> Bool { chip.frame.minX >= 0 && chip.frame.maxX <= width }
         var tries = 0
-        while !chip.isHittable && tries < 8 {
+        while !onScreen() && tries < 8 {
             let y = chip.frame.midY
             let start = a.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: width * 0.5, dy: y))
             let dx: CGFloat = chip.frame.minX > width * 0.5 ? -width * 0.55 : width * 0.55

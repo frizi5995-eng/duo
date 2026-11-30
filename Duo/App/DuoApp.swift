@@ -11,6 +11,7 @@ struct DuoApp: App {
         #if DEBUG
         HangWatchdog.startIfRequested()
         #endif
+        PerfProbe.startFrameMonitorIfRequested()
         if AppModel.shared.flags.uiTest {
             // Deterministic UI tests: no animation timing to wait for.
             UIView.setAnimationsEnabled(false)

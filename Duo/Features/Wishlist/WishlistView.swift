@@ -210,6 +210,7 @@ struct WishRow: View {
         .opacity(wish.status == .wanted ? 1 : 0.55)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("wish-row")
+        .onAppear { PerfProbe.wishRowAppeared() }
     }
 }
 

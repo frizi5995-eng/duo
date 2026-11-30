@@ -30,7 +30,11 @@ struct RootView: View {
                 .tabItem { Label(AppSection.ideas.title, systemImage: AppSection.ideas.symbol) }
                 .tag(AppSection.ideas)
         }
-        .onChange(of: selection) { _, new in Prefs.lastSection = new }
+        .onChange(of: selection) { _, new in
+            Prefs.lastSection = new
+            if new == .wishlist { PerfProbe.wishlistSelected() }
+        }
+        .onAppear { PerfProbe.firstFrame() }
         .sheet(isPresented: $model.showQuickAdd) {
             QuickAddSheet(currentSection: selection) { result in
                 selection = result.section

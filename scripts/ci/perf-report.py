@@ -1,32 +1,47 @@
-"""Turns XCTest performance output (logs/perf.log) into a small Markdown table.
-Lines look like: Test Case '-[DuoUITests.PerformanceTests testLaunchThemed]' measured [Duration (AppLaunch), s]
-average: 0.512, relative standard deviation: 3.2%, values: [...]"""
-import re
+"""Summarises the app's own measurements (Duo/Services/PerfProbe.swift) from the CI performance step.
+Input: perf-probe.txt with lines "label.key=value". Output: Markdown (medians per label)."""
+import statistics
 import sys
+from collections import defaultdict
 
-text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-rows = []
-pattern = re.compile(r"PerformanceTests (test\w+)\]' measured \[([^\]]+)\] average: ([0-9.]+), relative standard deviation: ([0-9.]+)%")
-for m in pattern.finditer(text):
-    rows.append((m.group(1), m.group(2), float(m.group(3)), float(m.group(4))))
+values = defaultdict(list)
+try:
+    for line in open(sys.argv[1], encoding="utf-8"):
+        line = line.strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        label, _, metric = key.partition(".")
+        try:
+            values[(label, metric)].append(float(value))
+        except ValueError:
+            pass
+except FileNotFoundError:
+    pass
 
-names = {
-    "testLaunchPlain": "Запуск, оформление 0 %",
-    "testLaunchThemed": "Запуск, оформление 65 %",
-    "testFirstWishlistRenderPlain": "Первый показ Wishlist (200+ желаний), 0 %",
-    "testFirstWishlistRenderThemed": "Первый показ Wishlist (200+ желаний), 100 %",
-    "testScrollWinterCollectionPlain": "Прокрутка 400 трендов, 0 %",
-    "testScrollWinterCollectionThemed": "Прокрутка 400 трендов в «Зиме», 100 %",
-    "testScrollWishlistThemed": "Прокрутка Wishlist, романтика 100 %",
-}
-print("### Performance (Release build, iPhone simulator on the CI runner)\n")
-print("Simulator numbers on a shared runner: compare the rows with each other (theme off vs on), not with a phone.\n")
-print("| Measurement | Metric | Average | Spread |")
+
+def med(label, metric):
+    v = values.get((label, metric))
+    return (statistics.median(v), len(v)) if v else (None, 0)
+
+
+def cell(label, metric, unit=""):
+    m, n = med(label, metric)
+    return "–" if m is None else f"{m:.0f}{unit} (n={n})"
+
+
+print("### Performance — Release build, iPhone simulator on the CI runner\n")
+print("Measured by the app itself (process start → first frame, tap → first Wishlist row, frame pacing during fast")
+print("scrolling, memory footprint). Simulator on a shared runner: compare themes off vs on, not with a phone.\n")
+print("| | 0 % (no theme) | 65 % | 100 % |")
 print("|---|---|---|---|")
-for name, metric, avg, rsd in rows:
-    print(f"| {names.get(name, name)} | {metric} | {avg:g} | ±{rsd:g} % |")
-if not rows:
-    print("| (no measurements found in the log) | | | |")
-failed = re.findall(r"PerformanceTests (test\w+)\]' failed", text)
-if failed:
-    print(f"\nFailed: {', '.join(sorted(set(failed)))}")
+print(f"| Launch to first frame | {cell('plain', 'launch_ms', ' ms')} | {cell('themed65', 'launch_ms', ' ms')} | {cell('themed100', 'launch_ms', ' ms')} |")
+print(f"| First Wishlist render (200+ wishes) | {cell('plain', 'wishlist_first_render_ms', ' ms')} | {cell('themed65', 'wishlist_first_render_ms', ' ms')} | {cell('themed100', 'wishlist_first_render_ms', ' ms')} |")
+print()
+print("| Fast scrolling, 10 s window | frames | hitches | hitch time, ms/s | memory, MB |")
+print("|---|---|---|---|---|")
+for label, name in [("scroll_trends_plain", "400 trends, 0 %"), ("scroll_trends_winter100", "400 trends in «Зима», 100 %"),
+                    ("scroll_wishlist_plain", "Wishlist 200+, 0 %"), ("scroll_wishlist_romance100", "Wishlist 200+, романтика 100 %")]:
+    print(f"| {name} | {cell(label, 'frames')} | {cell(label, 'hitches')} | {cell(label, 'hitch_ms_per_s')} | {cell(label, 'memory_mb')} |")
+if not values:
+    print("\n(no measurements were written)")
