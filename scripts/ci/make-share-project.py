@@ -27,6 +27,7 @@ spec = replace_once(spec, """    dependencies:
 spec = replace_once(spec, """        PRODUCT_BUNDLE_IDENTIFIER: $(DUO_BUNDLE_ID)
 """, """        PRODUCT_BUNDLE_IDENTIFIER: $(DUO_BUNDLE_ID)
         CODE_SIGN_ENTITLEMENTS: Config/Duo-share.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DUO_SHARE_BUILD"
 """)
 
 extension = """  DuoShare:
@@ -47,9 +48,13 @@ extension = """  DuoShare:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: ShareViewController
           NSExtensionAttributes:
-            NSExtensionActivationRule:
-              NSExtensionActivationSupportsWebURLWithMaxCount: 1
-              NSExtensionActivationSupportsText: true
+            # A predicate, not the key dictionary: with the dictionary (version 1 semantics) iOS hides the extension
+            # unless *every* attachment is supported, and apps such as Safari share a link together with other
+            # representations of the page. This shows Duo whenever any attachment is a link or text.
+            NSExtensionActivationRule: >-
+              SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment,
+              ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+              OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text").@count >= 1).@count >= 1
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(DUO_BUNDLE_ID).share

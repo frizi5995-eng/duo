@@ -20,6 +20,7 @@ final class ShareViewController: UIViewController {
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
         host.didMove(toParent: self)
+        if let folder = ShareInbox.folder() { ShareInbox.markExtensionRun(in: folder) }
         Task { @MainActor in await self.handle() }
     }
 

@@ -8,11 +8,10 @@ struct QuickSaveSetupView: View {
     var body: some View {
         NavigationStack {
             List {
-                if ShareInbox.isAvailable {
+                if Bundle.main.builtInPlugInsURL.map({ FileManager.default.fileExists(atPath: $0.appendingPathComponent("DuoShare.appex").path) }) == true {
                     Section {
-                        Label("В этой сборке Duo уже есть в меню «Поделиться».", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                        Text("TikTok → «Поделиться» → «Ещё» → Duo. Ссылка сохраняется сразу, превью загрузится при следующем открытии Duo.")
+                        Label("В эту сборку встроено расширение Duo для меню «Поделиться».", systemImage: "puzzlepiece.extension")
+                        Text("TikTok → «Поделиться» → «Ещё» → Duo. Проверить, видит ли его iOS: Настройки → «Диагностика „Поделиться“».")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }

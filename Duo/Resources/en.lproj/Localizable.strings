@@ -251,3 +251,13 @@
 "Один раз, около минуты" = "Once, about a minute";
 "Duo не открывается: ссылка записывается сразу, раздел выбирается сам. В TikTok команда находится за кнопкой «Ещё»." = "Duo does not open: the link is saved at once and the section is chosen by itself. In TikTok the shortcut is behind “More”.";
 "Из меню «Поделиться»: %lld" = "From the Share menu: %lld";
+
+/* 1.3.1 — share diagnostics */
+"Диагностика «Поделиться»" = "Share menu diagnostics";
+"В эту сборку встроено расширение Duo для меню «Поделиться»." = "This build contains Duo's Share extension.";
+"TikTok → «Поделиться» → «Ещё» → Duo. Проверить, видит ли его iOS: Настройки → «Диагностика „Поделиться“»." = "TikTok → Share → More → Duo. To check whether iOS sees it: Settings → Share menu diagnostics.";
+"Проверить меню «Поделиться»" = "Check the Share menu";
+"Отчёт скопирован" = "Report copied";
+"Скопировать отчёт" = "Copy report";
+"Обновить" = "Refresh";
+"«Проверить меню» открывает обычное меню «Поделиться» со ссылкой YouTube. Если Duo там есть — расширение зарегистрировано; после нажатия на Duo строка «последний запуск» обновится." = "“Check the Share menu” opens the ordinary Share menu with a YouTube link. If Duo is there, the extension is registered; after tapping Duo the “last run” line updates.";

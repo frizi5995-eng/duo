@@ -293,5 +293,16 @@ final class ShareExtensionTests: DuoUITestCase {
         let card = waitFor(el("trend-card"), "trend saved through the Share extension", timeout: 20)
         note("trend in Duo after the share: \(card.exists)")
         shot("93-share-imported", app: app)
+
+        // The diagnostics screen sees the embedded extension and its last run.
+        el("settings-button").tap()
+        app.swipeUp()
+        waitFor(el("share-diagnostics"), "diagnostics entry").tap()
+        let verdict = waitFor(el("share-diag-verdict"), "diagnostics verdict")
+        note("diagnostics verdict: \(verdict.label)")
+        shot("94-share-diagnostics", app: app)
+        app.swipeUp()
+        shot("95-share-diagnostics-more", app: app)
+        XCTAssertTrue(verdict.label.contains("запускалось"), "diagnostics did not see the extension run: \(verdict.label)")
     }
 }

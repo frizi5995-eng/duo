@@ -23,8 +23,14 @@ APP_ID=$(plist "$APP" CFBundleIdentifier); EXT_ID=$(plist "$APPEX" CFBundleIdent
 [[ "$EXT_ID" == "$APP_ID.share" ]] && ok "extension bundle id $EXT_ID" || bad "extension bundle id is $EXT_ID"
 [[ "$(plist "$APPEX" NSExtension:NSExtensionPointIdentifier)" == "com.apple.share-services" ]] && ok "extension point com.apple.share-services" || bad "wrong extension point"
 [[ "$(plist "$APPEX" NSExtension:NSExtensionPrincipalClass)" == "ShareViewController" ]] && ok "principal class ShareViewController" || bad "principal class"
-[[ "$(plist "$APPEX" NSExtension:NSExtensionAttributes:NSExtensionActivationRule:NSExtensionActivationSupportsWebURLWithMaxCount)" == "1" ]] && ok "accepts web links" || bad "web links not accepted"
-[[ "$(plist "$APPEX" NSExtension:NSExtensionAttributes:NSExtensionActivationRule:NSExtensionActivationSupportsText)" == "true" ]] && ok "accepts text with a link" || bad "text not accepted"
+RULE="$(plist "$APPEX" NSExtension:NSExtensionAttributes:NSExtensionActivationRule)"
+grep -q 'UTI-CONFORMS-TO "public.url"' <<<"$RULE" && ok "activation rule: any attachment that is a link" || bad "activation rule does not accept links: $RULE"
+grep -q 'UTI-CONFORMS-TO "public.plain-text"' <<<"$RULE" && ok "activation rule: or plain text with a link" || bad "activation rule does not accept text"
+grep -q '[$]extensionItem.attachments' <<<"$RULE" && ok "activation rule variables kept (\$extensionItem, \$attachment)" || bad "activation rule lost its predicate variables: $RULE"
+grep -q '\$(' <<<"$RULE" && bad "activation rule still contains an unexpanded build variable" || ok "activation rule has no unexpanded variables"
+[[ "$(plist "$APPEX" CFBundlePackageType)" == "XPC!" ]] && ok "extension package type XPC!" || bad "extension package type is $(plist "$APPEX" CFBundlePackageType)"
+[[ "$(plist "$APPEX" CFBundleExecutable)" == "DuoShare" ]] && ok "extension executable DuoShare" || bad "extension executable missing"
+otool -l "$APPEX/DuoShare" 2>/dev/null | grep -q "LC_MAIN\|_NSExtensionMain" || nm -u "$APPEX/DuoShare" 2>/dev/null | grep -q "_NSExtensionMain" && ok "entry point NSExtensionMain" || echo "- ℹ️ entry point not confirmed by otool/nm"
 [[ "$(plist "$APP" CFBundleShortVersionString)/$(plist "$APP" CFBundleVersion)" == "$(plist "$APPEX" CFBundleShortVersionString)/$(plist "$APPEX" CFBundleVersion)" ]] \
   && ok "versions match: $(plist "$APP" CFBundleShortVersionString) ($(plist "$APP" CFBundleVersion))" || bad "app and extension versions differ"
 

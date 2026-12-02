@@ -88,10 +88,10 @@ struct SettingsView: View {
 
     private var quickSave: some View {
         Section {
-            if ShareInbox.isAvailable {
-                Label("Duo есть в меню «Поделиться»", systemImage: "checkmark.circle")
-                    .foregroundStyle(.secondary)
+            NavigationLink { ShareDiagnosticsView() } label: {
+                Label("Диагностика «Поделиться»", systemImage: "stethoscope")
             }
+            .accessibilityIdentifier("share-diagnostics")
             Button { showQuickSaveSetup = true } label: {
                 Label("Настроить быстрое сохранение", systemImage: "square.and.arrow.down.on.square")
             }

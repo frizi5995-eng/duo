@@ -64,4 +64,19 @@ enum ShareInbox {
     }
 
     static func remove(_ url: URL) { try? FileManager.default.removeItem(at: url) }
+
+    // MARK: Diagnostics
+
+    /// The extension leaves a timestamp every time iOS starts it, so Duo can tell "not registered" (never ran) from
+    /// "registered but failing". Not a link file: `pending` ignores it.
+    static func markExtensionRun(in folder: URL, now: Date = Date()) {
+        let url = folder.appendingPathComponent("extension-heartbeat.txt")
+        try? Data(String(now.timeIntervalSince1970).utf8).write(to: url, options: [.atomic])
+    }
+
+    static func lastExtensionRun(in folder: URL) -> Date? {
+        let url = folder.appendingPathComponent("extension-heartbeat.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8), let t = Double(text) else { return nil }
+        return Date(timeIntervalSince1970: t)
+    }
 }
